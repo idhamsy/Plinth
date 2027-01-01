@@ -1,5 +1,5 @@
 [Unit]
-Description=Sculta MCP servers over Streamable HTTP
+Description=Sculta MCP servers, one scene per chat
 After=network.target
 
 [Service]
@@ -13,12 +13,10 @@ LoadCredential=linkkey:/etc/plinth/linkkey
 ExecStart=@NODE@ /opt/plinth/app/mcp.mjs
 Restart=always
 RestartSec=2
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-ReadWritePaths=/srv/plinth/work
 MemoryMax=75%
+TasksMax=1000
+ReadWritePaths=/srv/plinth/work
+@SANDBOX@
 
 [Install]
 WantedBy=multi-user.target

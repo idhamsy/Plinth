@@ -6,16 +6,17 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
 const { SCULTA_BIN, SCULTA_WORK, PUBLIC_URL, CREDENTIALS_DIRECTORY, MCP_PORT = "9201" } = process.env;
 const BIN = realpathSync(SCULTA_BIN), WORK = realpathSync(SCULTA_WORK);
 const KEY = readFileSync(join(CREDENTIALS_DIRECTORY, "linkkey"), "utf8").trim();
-const IDLE = 30 * 60_000, MAX_SCENES = 40, MAX_BODY = 16 * 1024 * 1024;
+const IDLE = 30 * 60_000, MAX_SCENES = 40, MAX_BODY = 16 * 1024 * 1024, MAX_CALL = 10 * 60_000;
+const INTERNAL = createHmac("sha256", KEY).update("plinth-internal").digest("hex"), hash = s => createHash("sha256").update(s).digest();
 // Sculta never sees the service's own environment.
-const env = { PATH: process.env.PATH, HOME: WORK, TMPDIR: "/tmp", LANG: "C.UTF-8" };
+const env = { PATH: process.env.PATH, HOME: "/tmp", TMPDIR: "/tmp", LANG: "C.UTF-8" };
 const log = m => process.stderr.write(`[plinth] ${m}\n`);
 const text = (t, isError = false) => ({ result: { content: [{ type: "text", text: t }], isError } });
 let seq = 0;
@@ -43,11 +44,15 @@ class Child {
     p.on("error", down); p.on("exit", down);
     p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: {} }) + "\n");
   }
-  stop() { this.p?.kill(); }
+  stop() { this.p?.kill("SIGKILL"); }
   ask(method, params = {}) {
     if (!this.p) this.start();
-    const id = ++seq;
-    return new Promise(r => { this.pending.set(id, r); this.p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"); });
+    const id = ++seq, line = JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n";
+    if (line.length > MAX_BODY) return Promise.resolve({ error: { code: -32600, message: "request too large" } });
+    return new Promise(r => {
+      const late = setTimeout(() => { log(`${this.def.bin} took too long and was stopped`); this.stop(); }, MAX_CALL);
+      this.pending.set(id, m => { clearTimeout(late); r(m); }); this.p.stdin.write(line);
+    });
   }
 }
 
@@ -58,7 +63,7 @@ const drop = key => { scenes.get(key)?.kids.forEach(k => k.stop()); scenes.delet
 function sceneFor(key) {
   let s = scenes.get(key);
   if (!s) {
-    if (scenes.size >= MAX_SCENES) { const old = [...scenes].filter(([, x]) => !x.busy).sort((a, b) => a[1].used - b[1].used)[0]; if (old) drop(old[0]); }
+    if (scenes.size >= MAX_SCENES) { const old = [...scenes].filter(([, x]) => !x.busy).sort((a, b) => a[1].used - b[1].used)[0]; if (!old) throw Error("the server is busy, try again in a minute"); drop(old[0]); }
     scenes.set(key, s = newScene());
   }
   return s;
@@ -117,7 +122,9 @@ async function callTool(params, headers) {
   if (!owner.size) await listTools();
   const t = owner.get(params.name);
   if (!t) return text(`ERR: unknown tool '${params.name}'`, true);
-  try { for (const k of DEFS[t.server].confine ?? []) if (typeof args[k] === "string") args[k] = confine(args[k]); } catch (e) { return text(`ERR: ${e.message}`, true); }
+  // Servers without a --root of their own: any text that isn't known to be plain text is treated as a path.
+  const def = DEFS[t.server];
+  try { if (def.noRoot) for (const [k, v] of Object.entries(args)) if (typeof v === "string" && !def.plainText.includes(k)) args[k] = confine(v); } catch (e) { return text(`ERR: ${e.message}`, true); }
   const scene = sceneFor(chatKey(params, headers));
   scene.busy++;
   try { return await scene.kids[t.server].ask("tools/call", { ...params, name: t.name, arguments: args }); }
@@ -141,6 +148,7 @@ http.createServer(async (req, res) => {
   try {
     if (req.url === "/health") return reply(200, { ok: true, scenes: scenes.size });
     if (req.url !== "/mcp") return reply(404, { error: "not found" });
+    if (!timingSafeEqual(hash(req.headers["x-plinth-internal"] ?? ""), hash(INTERNAL))) return reply(401, { error: "use the gateway" });
     if (req.method === "DELETE") { drop(`session:${req.headers["mcp-session-id"]}`); return res.writeHead(204).end(); }
     if (req.method !== "POST") return reply(405, { error: "use POST" }, { allow: "POST, DELETE" });
     const parts = []; let size = 0;

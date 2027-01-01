@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do case $1 in
 [ "$(id -u)" = 0 ] || { echo "Run this as root." >&2; exit 1; }
 command -v apt-get >/dev/null && [ -d /run/systemd/system ] || { echo "This needs Debian or Ubuntu with systemd." >&2; exit 1; }
 
-HERE=$(cd "$(dirname "$0")" && pwd) ROOT=/opt/plinth ETC=/etc/plinth WORK=/srv/plinth/work
+HERE=$(cd "$(dirname "$0")" && pwd) ROOT=/opt/plinth ETC=/etc/plinth HOMEDIR=/srv/plinth WORK=/srv/plinth/work
 # Settings given now win over the saved ones.
 if [ -f $ETC/config ]; then
   saved() { sed -n "s/^$1=//p" $ETC/config; }
@@ -41,7 +41,7 @@ apt-get update -qq
 install_pkgs build-essential ca-certificates curl git openssl util-linux xz-utils
 [ $BLENDER = 0 ] || install_pkgs blender python3-numpy
 
-mkdir -p $ROOT/releases $ETC $WORK
+mkdir -p $ROOT/releases $ETC $HOMEDIR
 NODE=$(command -v node || true)
 if [ -z "$NODE" ] || [ "$("$NODE" -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
   NODE=$ROOT/node/bin/node
@@ -60,14 +60,17 @@ PATH=$(dirname "$NODE"):$PATH; export PATH
 echo "==> Installing the gateway"
 getent passwd plinth >/dev/null || useradd --system --home-dir /srv/plinth --shell /usr/sbin/nologin plinth
 getent passwd plinth-gw >/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin -g plinth plinth-gw
-getent passwd plinth-build >/dev/null || useradd --system --home-dir $ROOT/build --shell /usr/sbin/nologin plinth-build
-chown plinth:plinth /srv/plinth $WORK; chmod 750 /srv/plinth; chmod 2770 $WORK
+for u in plinth-build plinth-test; do getent passwd $u >/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin $u; done
+# The parent belongs to root, so nothing running as plinth can replace the work folder with a link to somewhere else.
+chown root:plinth $HOMEDIR; chmod 750 $HOMEDIR
+if [ -L $WORK ]; then echo "$WORK is a link, not a folder. Stopping, because that isn't something Plinth creates." >&2; exit 1; fi
+mkdir -p $WORK; chown plinth:plinth $WORK; chmod 2770 $WORK
 for f in app scripts systemd test package.json package-lock.json; do rm -rf "${ROOT:?}/$f"; cp -r "$HERE/$f" $ROOT/; done
-(cd $ROOT && npm ci --omit=dev --no-audit --no-fund --silent)
+(cd $ROOT && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent)
 chown -R root:root $ROOT/app $ROOT/scripts $ROOT/test $ROOT/node_modules; chmod -R go-w $ROOT/app $ROOT/scripts $ROOT/test $ROOT/node_modules
 (umask 077; for s in token linkkey; do [ -s $ETC/$s ] || openssl rand -hex 32 > $ETC/$s; done)
 printf 'PUBLIC_URL=%s\nSCULTA_REF=%s\nPORT=%s\nMCP_PORT=9201\nNODE=%s\n' "$URL" "$REF" "$PORT" "$NODE" > $ETC/config
-for u in $ROOT/systemd/*.service $ROOT/systemd/*.timer; do sed "s#@NODE@#$NODE#g" "$u" > /etc/systemd/system/"$(basename "$u")"; done
+for u in $ROOT/systemd/*.service $ROOT/systemd/*.timer; do sed -e "s#@NODE@#$NODE#g" -e "/@SANDBOX@/{r $ROOT/systemd/sandbox.conf" -e "d}" "$u" > /etc/systemd/system/"$(basename "$u")"; done
 cp -r $ROOT/systemd/*.d /etc/systemd/system/
 ln -sfn $ROOT/scripts/update.sh /usr/local/bin/plinth-update
 systemctl daemon-reload

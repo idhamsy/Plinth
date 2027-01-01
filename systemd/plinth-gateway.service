@@ -13,11 +13,10 @@ LoadCredential=linkkey:/etc/plinth/linkkey
 ExecStart=@NODE@ /opt/plinth/app/gateway.mjs
 Restart=always
 RestartSec=2
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
+MemoryMax=512M
+TasksMax=100
 ReadWritePaths=/srv/plinth/work
+@SANDBOX@
 
 [Install]
 WantedBy=multi-user.target

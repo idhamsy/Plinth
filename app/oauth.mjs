@@ -79,7 +79,10 @@ button{margin-top:14px;border:0;background:light-dark(#1b1a19,#f4f2ee);color:lig
     return { access_token: sign({ t: "access", exp: now() + ACCESS, id, g: grant }), token_type: "Bearer", expires_in: ACCESS, refresh_token: sign({ t: "refresh", exp: now() + REFRESH, c: client, id, g: grant }) };
   }
 
-  const read = async req => { let s = ""; req.setEncoding("utf8"); for await (const c of req) if ((s += c).length > 32768) throw bad("invalid_request", "request too large", 413); return s; };
+  const read = async req => {
+    const late = setTimeout(() => req.destroy(), 10_000); let s = "";
+    try { req.setEncoding("utf8"); for await (const c of req) if ((s += c).length > 32768) throw bad("invalid_request", "request too large", 413); return s; } finally { clearTimeout(late); }
+  };
   const json = (res, status, body) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(body)); };
   const html = (res, status, body, redirect) => {
     // form-action also covers the redirect that follows the form, so it has to name the app's address.
