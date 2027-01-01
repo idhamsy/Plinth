@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 022
 usage() { cat <<'U'
-Usage: sudo ./install.sh --url https://your-address [options]
+Usage: ./install.sh --url https://your-address [options]   (as root, or with sudo)
   --url URL        public address people connect to, without /mcp (required the first time)
   --ref REF        Sculta version: latest (default), main, or a tag such as v0.6.0
   --port PORT      local port your HTTPS proxy forwards to (default 8090)
@@ -89,5 +89,5 @@ cat <<D
 Ready.
   Forward HTTPS for $URL to 127.0.0.1:$PORT
   Connector URL:  $URL/mcp
-  Show the token: sudo cat $ETC/token
+  Show the token: ${SUDO_USER:+sudo }cat $ETC/token
 D

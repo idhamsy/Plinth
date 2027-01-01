@@ -158,6 +158,8 @@ On my Zipbox box "plinth", run `sculta_before=$(cat /opt/plinth/current/VERSION)
 
 ### 📦 Install It Yourself
 
+> **Do you need `sudo`?** On Zipbox, no: you're already the admin user, and `sudo` isn't installed. Leave it out of every command on this page. On other VMs, use it unless you log in as `root`.
+
 1.  **Download Plinth**:
 
     ```bash
@@ -195,7 +197,8 @@ On my Zipbox box "plinth", run `sculta_before=$(cat /opt/plinth/current/VERSION)
 5.  **Show your token**, and treat it like a password:
 
     ```bash
-    sudo cat /etc/plinth/token
+    cat /etc/plinth/token        # on Zipbox, or as root
+    sudo cat /etc/plinth/token   # on other VMs
     ```
 
 ### 🤖 Connect Your AI App

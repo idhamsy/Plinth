@@ -58,7 +58,7 @@ input[type=password],button{width:100%;box-sizing:border-box;min-height:48px;fon
 button{margin-top:14px;border:0;background:light-dark(#1b1a19,#f4f2ee);color:light-dark(#fff,#1b1a19);font-weight:600;cursor:pointer}:focus-visible{outline:3px solid #d9642c;outline-offset:2px}.err{color:light-dark(#a8321a,#ff9d84);font-weight:600}code{font-size:14px;overflow-wrap:anywhere}</style></head><body><main>
 <h1>Connect to Plinth</h1><p><strong>${esc(host)}</strong> wants to use your Sculta modeling tools and the files in your work folder. Continue only if you just started this from an app you trust.</p>
 <form method="post" action="${esc(publicUrl)}/authorize">${hidden}<label for="token">Plinth token</label><input id="token" name="token" type="password" autocomplete="off" required autofocus>${wrong ? '<p class="err" role="alert">That token isn\'t right. Copy it again, without spaces.</p>' : ""}
-<button>Connect</button></form><p>To see the token, run this on your VM:<br><code>sudo cat /etc/plinth/token</code></p></main></body></html>`;
+<button>Connect</button></form><p>To see the token, run this in your VM's terminal:<br><code>cat /etc/plinth/token</code><br>If it says permission denied, put <code>sudo</code> in front.</p></main></body></html>`;
   }
 
   function exchange(p) {
