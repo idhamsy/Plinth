@@ -17,6 +17,23 @@ export async function checks(client) {
   r = await call("file_link", { path: "../../etc/passwd" }); ok("no link outside the work folder", r.bad, r.text);
   r = await call("export", { path: "t_plate.blend" });
   if (/Blender executable not found/i.test(r.text)) console.log(" skip  .blend export (Blender isn't installed)"); else ok(".blend export", !r.bad, r.text);
+  // Saved projects: save, change, go back, and keep everything inside the work folder
+  const p = `t-project ${Date.now()}`, saved = await call("save_project", { name: p, note: "first" }); ok("save a project", !saved.bad && saved.image, saved.text);
+  r = await call("list_projects", { query: p }); ok("list projects", r.text.includes(p) && r.text.includes("first"), r.text);
+  const plain = t => t.replace(/\[[\d.]+ms\]/, "").split("\n").filter(l => !l.startsWith("sync:")).join("\n"), before = plain((await call("inspect")).text);
+  await call("eval", { code: "pa = pa | cut(cyl(2,10), at=[(12,0,0)])" });
+  r = await call("open_project", { name: p }); ok("unsaved work is protected", r.bad && /unsaved/.test(r.text), r.text);
+  r = await call("save_project", { name: p.toUpperCase(), note: "second" }); ok("save a new version", /version 2/.test(r.text), r.text);
+  r = await call("open_project", { name: p, version: 1 }); ok("open an older version", !r.bad && r.image && r.text.includes("cut(cyl(5,10))") && plain((await call("inspect")).text) === before, r.text);
+  await call("tx", { action: "checkpoint", tag: "t" }); await call("eval", { code: "pc = box(3,3,3)" }); await call("tx", { action: "rollback", tag: "t" }); await call("tx", { action: "undo" });
+  r = await call("save_project", { name: p }); ok("undo and rollback are followed", !r.bad && /version 3/.test(r.text) && /parts=2/.test((await call("inspect")).text), r.text);
+  r = await call("save_project", { name: "../../etc/x" }); ok("project names can't be paths", !r.bad && !/\.\./.test((await call("list_files", { query: "etc" })).text), r.text); await call("trash", { type: "project", name: "../../etc/x" });
+  r = await call("list_files", { query: "t_plate" }); ok("list files", r.text.includes("t_plate.glb") && !r.text.includes(".json"), r.text);
+  await call("trash", { type: "file", name: "t_plate.svg" }); await call("export", { path: "t_bin.stl" }); r = await call("trash", { type: "file", name: "t_bin.stl" });
+  ok("trash a file", !r.bad && !(await call("list_files", { query: "t_bin" })).text.includes("KB"), r.text);
+  r = await call("trash", { type: "file", name: "t_bin.stl", restore: true }); ok("restore a file", !r.bad && !(await call("file_link", { path: "t_bin.stl" })).bad, r.text);
+  r = await Promise.all(["/etc/passwd", "../x", ".projects", ".", ".trash/x"].map(name => call("trash", { type: "file", name }))); ok("trash can't touch anything else", r.every(x => x.bad), JSON.stringify(r));
+  r = await call("trash", { type: "project", name: p }); ok("trash a project", !r.bad && (await call("open_project", { name: p, replace: true })).bad, r.text);
   // These servers are optional: a Sculta version may not have them.
   const has = async (name, args, good) => { if (!names.includes(name)) return console.log(` skip  ${name}`); const x = await call(name, args); ok(name, good(x), x.text); };
   await has("cad_inspect_step", { input: "t_plate.step" }, x => !x.bad);

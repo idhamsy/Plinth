@@ -9,6 +9,7 @@ import { createInterface } from "node:readline";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { History, TOOLS, createProjects } from "./projects.mjs";
 
 const { SCULTA_BIN, SCULTA_WORK, PUBLIC_URL, CREDENTIALS_DIRECTORY, MCP_PORT = "9201" } = process.env;
 const BIN = realpathSync(SCULTA_BIN), WORK = realpathSync(SCULTA_WORK);
@@ -37,7 +38,7 @@ class Child {
       const done = this.pending.get(m.id); if (done) { this.pending.delete(m.id); done(m); }
     });
     const down = () => {
-      if (this.p !== p) return; this.p = null;
+      if (this.p !== p) return; this.p = null; this.onDown?.();
       for (const done of this.pending.values()) done({ error: { code: -32603, message: `${this.def.bin} stopped. It restarts on the next call with an empty scene` } });
       this.pending.clear();
     };
@@ -57,7 +58,14 @@ class Child {
 }
 
 // One set of Sculta programs. The catalog only answers questions about tools; every chat gets a set of its own.
-const newScene = () => ({ kids: DEFS.map(d => new Child(d)), busy: 0, used: Date.now() });
+const MAIN = DEFS.findIndex(d => d.required);
+function newScene() {
+  const s = { kids: DEFS.map(d => new Child(d)), busy: 0, used: Date.now(), history: new History() };
+  const watch = kid => { kid.onDown = () => { if (s.kids[MAIN] === kid) s.history.clear(); }; }; // its model is gone too
+  s.modeler = () => s.kids[MAIN];
+  s.swap = (kid, steps) => { const old = s.kids[MAIN]; s.kids[MAIN] = kid; watch(kid); s.history.start(steps); old.stop(); };
+  watch(s.kids[MAIN]); return s;
+}
 const catalog = newScene(), scenes = new Map();
 const drop = key => { scenes.get(key)?.kids.forEach(k => k.stop()); scenes.delete(key); };
 function sceneFor(key) {
@@ -91,7 +99,9 @@ function confine(p) {
   return full;
 }
 
-const LINK = { name: "file_link", description: "Get a download link, valid for 1 hour, for a file exported to the server's work folder. Use after eval/export so the user can download the model.", inputSchema: { type: "object", properties: { path: { type: "string", description: "Path as passed to eval.out or export.path, e.g. part.glb" } }, required: ["path"] } };
+const LINK = { name: "file_link", description: "Get a download link, valid for 1 hour, for a file exported to the server's work folder. Use after eval/export so the user can download the model.", inputSchema: { type: "object", properties: { path: { type: "string", description: "Path as passed to eval.out or export.path, e.g. part.glb" } }, required: ["path"] }, annotations: { readOnlyHint: true, openWorldHint: false } };
+const OWN = [LINK, ...TOOLS], reserved = new Set(OWN.map(t => t.name));
+const projects = createProjects({ work: WORK, confine, newModeler: () => new Child(DEFS[MAIN]) });
 const owner = new Map(); // public tool name -> { server, name }
 async function listTools() {
   const replies = await Promise.all(catalog.kids.map(k => k.ask("tools/list"))), all = [], found = new Map();
@@ -99,12 +109,12 @@ async function listTools() {
     const def = DEFS[i];
     if (r.error) { if (def.required) throw Error(r.error.message); return log(`${def.bin}: ${r.error.message}`); }
     for (const t of r.result.tools) {
-      const name = found.has(t.name) || t.name === LINK.name ? `${def.bin.replaceAll("-", "_")}_${t.name}` : t.name;
+      const name = found.has(t.name) || reserved.has(t.name) ? `${def.bin.replaceAll("-", "_")}_${t.name}` : t.name;
       found.set(name, { server: i, name: t.name }); all.push({ ...t, name });
     }
   });
   owner.clear(); for (const [name, t] of found) owner.set(name, t);
-  return [...all, LINK];
+  return [...all, ...OWN];
 }
 
 async function callTool(params, headers) {
@@ -119,6 +129,13 @@ async function callTool(params, headers) {
       return text(`${PUBLIC_URL}/dl/${exp}/${sig}/${rel.split(sep).map(encodeURIComponent).join("/")}`);
     } catch (e) { return text(`ERR: ${e.message}`, true); }
   }
+  if (Object.hasOwn(projects, params.name)) {
+    const scene = ["save_project", "open_project"].includes(params.name) ? sceneFor(chatKey(params, headers)) : null;
+    if (scene) scene.busy++;
+    try { return { result: { content: await projects[params.name](args, scene), isError: false } }; }
+    catch (e) { return text(`ERR: ${e.message}`, true); }
+    finally { if (scene) { scene.busy--; scene.used = Date.now(); } }
+  }
   if (!owner.size) await listTools();
   const t = owner.get(params.name);
   if (!t) return text(`ERR: unknown tool '${params.name}'`, true);
@@ -127,7 +144,11 @@ async function callTool(params, headers) {
   try { if (def.noRoot) for (const [k, v] of Object.entries(args)) if (typeof v === "string" && !def.plainText.includes(k)) args[k] = confine(v); } catch (e) { return text(`ERR: ${e.message}`, true); }
   const scene = sceneFor(chatKey(params, headers));
   scene.busy++;
-  try { return await scene.kids[t.server].ask("tools/call", { ...params, name: t.name, arguments: args }); }
+  try {
+    const kid = scene.kids[t.server], r = await kid.ask("tools/call", { ...params, name: t.name, arguments: args });
+    if (t.server === MAIN && kid === scene.kids[MAIN]) scene.history.record(t.name, args, r.result);
+    return r;
+  }
   finally { scene.busy--; scene.used = Date.now(); }
 }
 

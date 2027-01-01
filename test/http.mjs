@@ -18,6 +18,8 @@ const say = async (chat, name, args) => { const c = await connect(), r = await c
 const chat = `t-${Date.now()}`; await say(chat, "eval", { code: "pc = box(2,2,2)" });
 const later = await say(chat, "inspect", {}), elsewhere = await say(`${chat}x`, "inspect", {});
 t.ok("a chat keeps its scene across sessions", /\bpc:/.test(later), later); t.ok("another chat starts empty", !/\bpc:/.test(elsewhere), elsewhere);
+await say(chat, "save_project", { name: chat }); const reopened = await say(`${chat}y`, "open_project", { name: chat }), then = await say(`${chat}y`, "eval", { code: "pc = pc | cut(cyl(0.5,4))" });
+t.ok("open a project in another chat and change it", /Opened/.test(reopened) && /\bpc:.*g=1/.test(then), reopened + then); await say(chat, "trash", { type: "project", name: chat });
 const link = (await t.call("file_link", { path: "t_plate.stl" })).text, path = new URL(link).pathname, file = Buffer.from(await (await fetch(url + path)).arrayBuffer());
 t.ok("download", file.length > 500, file); t.ok("changed link is refused", await status(path.replace(".stl", ".glb")) === 403);
 t.ok("upload", await status("/files/t_up.stl", { method: "PUT", headers: auth, body: file }) === 201);

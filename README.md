@@ -55,11 +55,13 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 - **Not Tied to One AI**: Claude, ChatGPT, Codex, Cursor, VS Code and other apps that support remote MCP
 - **One Connector for Everything**: Modeling, CAD, 3D print checks, stress analysis and sheet metal
 - **Separate Scenes**: Each chat gets its own, so people don't change each other's work, and you can keep refining a model in the same chat
+- **Saved Projects**: Save a model by name, then reopen it in any later chat or app and keep changing it
 - **Previews**: The AI gets an image of each model, so it can see and fix its own work
 - **Small VM, No GPU**: 40 chats with small models used under 100 MB of memory in our test
 
 ### 📁 Files In and Out
 
+- **File List**: Ask "what models do I have?" in any chat
 - **Download Links**: Get a link to any exported file. It expires after 1 hour
 - **Uploads**: Bring your own STEP or mesh files, up to 100 MB
 - **Many Formats**: GLB, STEP, STL, 3MF, OBJ, SVG, PNG and more. `.blend` and `.fbx` need Blender, which is optional
@@ -98,7 +100,13 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 | `sculta-fem` | Stress and bending analysis |
 | `sculta-sheet` | Sheet metal bends and flat patterns |
 
-Plinth adds one tool of its own, `file_link`, for download links.
+Plinth adds its own tools on top:
+
+| Plinth tool | What it does |
+|---|---|
+| `save_project`, `list_projects`, `open_project` | Save a model and continue it in another chat |
+| `list_files`, `file_link` | Find files and get download links |
+| `trash` | Move a file or project to the trash, or bring it back |
 
 ## 🚀 Quick Start
 
@@ -280,6 +288,20 @@ That's it! Now ask:
 
 > *"Use Sculta to make an 80 × 50 × 6 mm plate with four 5.5 mm corner holes. Show me a preview and give me the STEP file."*
 
+### 💾 Save a Project and Continue Later
+
+An exported file is like a printed photo: you can use it, but the steps that made it are gone. A saved project keeps those steps, so the model stays easy to change.
+
+> *"Save this as Wall bracket."*
+
+Weeks later, in any chat or app connected to the same Plinth:
+
+> *"Open Wall bracket and make it 10 mm wider."*
+
+-   **Saving checks itself.** Plinth rebuilds the model from its steps and compares it before saving.
+-   **Older versions are kept.** Saving again under the same name adds a version. The last 20 stay.
+-   **Files you uploaded and used** in a model must stay in the work folder for the project to open.
+
 ### 📤 Use Your Own Files
 
 Upload a file, then refer to it by name:
@@ -314,9 +336,9 @@ sudo plinth-update v0.6.0   # a specific version, also to go back
 
 ## 💡 Good to Know
 
--   **Scenes are temporary.** They clear after 30 idle minutes or a restart, and only the 40 most recent chats keep theirs. Export what you want to keep.
--   **Exported files are never deleted for you.** They're in `/srv/plinth/work`.
--   **Everyone with the token shares that folder.** Use one install per person or team you don't want to share files with.
+-   **Scenes are temporary.** They clear after 30 idle minutes or a restart, and only the 40 most recent chats keep theirs. Save a project or export what you want to keep.
+-   **Exported files and projects are never deleted for you.** They're in `/srv/plinth/work`, with projects in `.projects`. Trashed items move to `.trash` and still take up space until you delete that folder yourself.
+-   **Everyone with the token shares that folder,** including saved projects. Use one install per person or team you don't want to share files with.
 -   **A download link works for anyone who has it** until it expires.
 -   **Very detailed models are hard on STEP.** A million faces made a 1.4 GB file and needed all the memory of a 2 GB machine. Use GLB, STL or 3MF for those.
 -   **Sculta limits imports** to 200,000 triangles and 32 MB per mesh, whatever the size of your VM.
