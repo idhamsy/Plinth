@@ -9,10 +9,9 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node --check app/merge.mjs && node --check app/gateway.mjs && node --check app/oauth.mjs"
+    "check": "node --check app/mcp.mjs && node --check app/gateway.mjs && node --check app/oauth.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.3",
-    "supergateway": "4.5.0"
+    "@modelcontextprotocol/sdk": "1.32.3"
   }
 }

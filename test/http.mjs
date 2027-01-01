@@ -13,6 +13,11 @@ t.ok("no token is refused", await status("/mcp", { method: "POST", body: "{}" })
 t.ok("wrong token is refused", await status("/mcp", { method: "POST", body: "{}", headers: { "X-API-Key": "wrong" } }) === 401);
 t.ok("upload without a token is refused", await status("/files/t_up.stl", { method: "PUT", body: "x" }) === 401);
 const other = await t.call("inspect", {}, b); t.ok("sessions are separate", !/\bpa:/.test(other.text), other.text);
+// ChatGPT opens a new session for every call and sends a chat id instead
+const say = async (chat, name, args) => { const c = await connect(), r = await c.callTool({ name, arguments: args, _meta: { "openai/session": chat } }); await c.close(); return r.content[0].text; };
+const chat = `t-${Date.now()}`; await say(chat, "eval", { code: "pc = box(2,2,2)" });
+const later = await say(chat, "inspect", {}), elsewhere = await say(`${chat}x`, "inspect", {});
+t.ok("a chat keeps its scene across sessions", /\bpc:/.test(later), later); t.ok("another chat starts empty", !/\bpc:/.test(elsewhere), elsewhere);
 const link = (await t.call("file_link", { path: "t_plate.stl" })).text, path = new URL(link).pathname, file = Buffer.from(await (await fetch(url + path)).arrayBuffer());
 t.ok("download", file.length > 500, file); t.ok("changed link is refused", await status(path.replace(".stl", ".glb")) === 403);
 t.ok("upload", await status("/files/t_up.stl", { method: "PUT", headers: auth, body: file }) === 201);

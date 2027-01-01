@@ -39,9 +39,9 @@ async function upload(req, res, path) {
   reply(res, 201, { path: name, bytes: n });
 }
 
-function proxy(req, res) {
+function proxy(req, res, caller) {
   const { authorization, "x-api-key": apiKey, host, connection, ...headers } = req.headers; // the token stops here
-  const up = http.request({ host: "127.0.0.1", port: MCP_PORT, method: req.method, path: "/mcp", headers: { ...headers, host: `127.0.0.1:${MCP_PORT}` } }, r => {
+  const up = http.request({ host: "127.0.0.1", port: MCP_PORT, method: req.method, path: "/mcp", headers: { ...headers, host: `127.0.0.1:${MCP_PORT}`, "x-plinth-caller": caller } }, r => {
     res.writeHead(r.statusCode, r.headers); res.flushHeaders(); r.pipe(res); r.on("error", () => res.destroy());
   });
   up.on("error", () => res.headersSent ? res.destroy() : reply(res, 502, { error: "MCP service unavailable" }));
@@ -54,8 +54,9 @@ async function route(req, res) {
   if (path.startsWith("/dl/") && ["GET", "HEAD"].includes(req.method)) return download(req, res, path);
   if (await oauth.handle(req, res, path, query)) return;
   const key = req.headers["x-api-key"] ?? (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
-  if (!same(key, TOKEN) && !(path === "/mcp" && oauth.valid(key))) return reply(res, 401, { error: "unauthorized" }, { "www-authenticate": oauth.challenge });
-  if (path === "/mcp") return proxy(req, res);
+  const owner = same(key, TOKEN), app = !owner && path === "/mcp" ? oauth.open(key) : null;
+  if (!owner && !app) return reply(res, 401, { error: "unauthorized" }, { "www-authenticate": oauth.challenge });
+  if (path === "/mcp") return proxy(req, res, app ? app.g : "token");
   if (path.startsWith("/files/") && req.method === "PUT") return upload(req, res, path);
   reply(res, 404, { error: "not found" });
 }

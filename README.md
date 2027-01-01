@@ -54,9 +54,9 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 - **Works Where Local Tools Can't**: Web, phone and cloud AI apps, through one address
 - **Not Tied to One AI**: Claude, ChatGPT, Codex, Cursor, VS Code and other apps that support remote MCP
 - **One Connector for Everything**: Modeling, CAD, 3D print checks, stress analysis and sheet metal
-- **Separate Scenes**: Each connection gets its own, so people don't change each other's work
+- **Separate Scenes**: Each chat gets its own, so people don't change each other's work, and you can keep refining a model in the same chat
 - **Previews**: The AI gets an image of each model, so it can see and fix its own work
-- **Small VM, No GPU**: An open connection uses about 20 MB of memory
+- **Small VM, No GPU**: 40 chats with small models used under 100 MB of memory in our test
 
 ### 📁 Files In and Out
 
@@ -113,7 +113,7 @@ Plinth adds one tool of its own, `file_link`, for download links.
 | 1 CPU, 2 GB memory, 20 GB disk | One person. A Sculta build takes 5 to 10 minutes |
 | 2 CPUs, 4 GB memory, 20 GB disk | A few people, or faster updates |
 
-An open connection uses about 20 MB of memory. Building Sculta is the heavy part, at about 1.6 GB, so the installer adds temporary swap on small machines.
+Running it is light: 40 chats with small models used under 100 MB of memory in our test. Building Sculta is the heavy part, at about 1.6 GB, so the installer adds temporary swap on small machines.
 
 ### 🪄 Let Your AI Install It on Zipbox
 
@@ -312,7 +312,7 @@ sudo plinth-update v0.6.0   # a specific version, also to go back
 
 ## 💡 Good to Know
 
--   **Scenes are temporary.** They clear after 30 idle minutes or a restart. Export what you want to keep.
+-   **Scenes are temporary.** They clear after 30 idle minutes or a restart, and only the 40 most recent chats keep theirs. Export what you want to keep.
 -   **Exported files are never deleted for you.** They're in `/srv/plinth/work`.
 -   **Everyone with the token shares that folder.** Use one install per person or team you don't want to share files with.
 -   **A download link works for anyone who has it** until it expires.
@@ -324,14 +324,13 @@ sudo plinth-update v0.6.0   # a specific version, also to go back
 ## 🛠️ How It Works
 
 ```
-Your AI app ─ HTTPS ─> your proxy ──> gateway.mjs ──> supergateway ──> merge.mjs ──> Sculta's MCP servers
-                                      token, sign-in, one process      one tool
-                                      files           per session      list
+Your AI app ─ HTTPS ─> your proxy ──> gateway.mjs ─────────> mcp.mjs ───────> Sculta's MCP servers
+                                      token, sign-in, files  one tool list,
+                                                             one scene per chat
 ```
 
 -   **[Sculta](https://github.com/wrong-nebula/sculta)**: The 3D modeling engine and its MCP servers
--   **[supergateway](https://www.npmjs.com/package/supergateway)**: Turns local MCP servers into remote ones, one process per session
--   **Node.js**: Runs the gateway, the sign-in page and the merged tool list
+-   **Node.js**: Runs the gateway, the sign-in page and the MCP server that keeps each chat's scene
 -   **systemd**: Starts everything on boot and keeps it contained
 -   **Blender** (optional): `.blend` and `.fbx` export
 

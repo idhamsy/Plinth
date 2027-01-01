@@ -62,19 +62,21 @@ button{margin-top:14px;border:0;background:light-dark(#1b1a19,#f4f2ee);color:lig
   }
 
   function exchange(p) {
-    const client = p.get("client_id");
+    const client = p.get("client_id"); let grant;
     if (!open(client, "client")) throw bad("invalid_client", "unknown client", 401);
     checkResource(p);
     if (p.get("grant_type") === "authorization_code") {
       const code = open(p.get("code"), "code"), proof = sha(p.get("code_verifier") ?? "").toString("base64url");
       if (!code || used.has(code.id) || code.c !== client || code.r !== p.get("redirect_uri") || !same(proof, code.h)) throw bad("invalid_grant", "the code is wrong, expired or already used");
       for (const [id, exp] of used) if (exp < now()) used.delete(id);
-      used.set(code.id, code.exp);
+      used.set(code.id, code.exp); grant = code.id;
     } else if (p.get("grant_type") === "refresh_token") {
-      if (open(p.get("refresh_token"), "refresh")?.c !== client) throw bad("invalid_grant", "the refresh token is wrong or expired");
+      const old = open(p.get("refresh_token"), "refresh");
+      if (old?.c !== client) throw bad("invalid_grant", "the refresh token is wrong or expired");
+      grant = old.g ?? old.id;
     } else throw bad("unsupported_grant_type", "use authorization_code or refresh_token");
     const id = randomBytes(9).toString("base64url");
-    return { access_token: sign({ t: "access", exp: now() + ACCESS, id }), token_type: "Bearer", expires_in: ACCESS, refresh_token: sign({ t: "refresh", exp: now() + REFRESH, c: client, id }) };
+    return { access_token: sign({ t: "access", exp: now() + ACCESS, id, g: grant }), token_type: "Bearer", expires_in: ACCESS, refresh_token: sign({ t: "refresh", exp: now() + REFRESH, c: client, id, g: grant }) };
   }
 
   const read = async req => { let s = ""; req.setEncoding("utf8"); for await (const c of req) if ((s += c).length > 32768) throw bad("invalid_request", "request too large", 413); return s; };
@@ -114,5 +116,5 @@ button{margin-top:14px;border:0;background:light-dark(#1b1a19,#f4f2ee);color:lig
     }
     return true;
   }
-  return { handle, valid: value => !!open(value, "access"), challenge: `Bearer resource_metadata="${publicUrl}/.well-known/oauth-protected-resource/mcp"` };
+  return { handle, open: value => { const t = open(value, "access"); return t && { g: t.g ?? t.id }; }, challenge: `Bearer resource_metadata="${publicUrl}/.well-known/oauth-protected-resource/mcp"` };
 }

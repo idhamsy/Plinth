@@ -10,7 +10,7 @@ WorkingDirectory=/srv/plinth/work
 EnvironmentFile=/etc/plinth/config
 Environment=SCULTA_BIN=/opt/plinth/current SCULTA_WORK=/srv/plinth/work PATH=/usr/local/bin:/usr/bin:/bin
 LoadCredential=linkkey:/etc/plinth/linkkey
-ExecStart=@NODE@ /opt/plinth/node_modules/supergateway/dist/index.js --stdio "@NODE@ /opt/plinth/app/merge.mjs" --outputTransport streamableHttp --stateful --sessionTimeout 1800000 --host 127.0.0.1 --port ${MCP_PORT} --logLevel none
+ExecStart=@NODE@ /opt/plinth/app/mcp.mjs
 Restart=always
 RestartSec=2
 NoNewPrivileges=yes

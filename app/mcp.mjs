@@ -1,0 +1,156 @@
+// One MCP server (Streamable HTTP, loopback only) in front of every Sculta server listed in servers.json.
+// Tools are discovered at run time, so tools added by a Sculta update show up by themselves.
+//
+// A scene belongs to a chat, not to a connection. Some apps, ChatGPT among them, open a new MCP session for every
+// call, so the app's own chat id comes first. Programs start on first use: connecting alone costs nothing.
+import http from "node:http";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { createHmac, randomUUID } from "node:crypto";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+
+const { SCULTA_BIN, SCULTA_WORK, PUBLIC_URL, CREDENTIALS_DIRECTORY, MCP_PORT = "9201" } = process.env;
+const BIN = realpathSync(SCULTA_BIN), WORK = realpathSync(SCULTA_WORK);
+const KEY = readFileSync(join(CREDENTIALS_DIRECTORY, "linkkey"), "utf8").trim();
+const IDLE = 30 * 60_000, MAX_SCENES = 40, MAX_BODY = 16 * 1024 * 1024;
+// Sculta never sees the service's own environment.
+const env = { PATH: process.env.PATH, HOME: WORK, TMPDIR: "/tmp", LANG: "C.UTF-8" };
+const log = m => process.stderr.write(`[plinth] ${m}\n`);
+const text = (t, isError = false) => ({ result: { content: [{ type: "text", text: t }], isError } });
+let seq = 0;
+
+const DEFS = JSON.parse(readFileSync(new URL("./servers.json", import.meta.url))).filter(d => {
+  if (existsSync(join(BIN, d.bin))) return true;
+  if (d.required) throw Error(`${d.bin} is missing from ${BIN}`);
+  log(`${d.bin} is not in this Sculta version; skipping it`);
+});
+
+class Child {
+  constructor(def) { this.def = def; this.pending = new Map(); }
+  start() {
+    const p = this.p = spawn(join(BIN, this.def.bin), this.def.args.map(a => a.replace("{work}", WORK)), { cwd: WORK, env, stdio: ["pipe", "pipe", "inherit"] });
+    p.stdin.on("error", () => {});
+    createInterface({ input: p.stdout }).on("line", l => {
+      let m; try { m = JSON.parse(l); } catch { return; }
+      const done = this.pending.get(m.id); if (done) { this.pending.delete(m.id); done(m); }
+    });
+    const down = () => {
+      if (this.p !== p) return; this.p = null;
+      for (const done of this.pending.values()) done({ error: { code: -32603, message: `${this.def.bin} stopped. It restarts on the next call with an empty scene` } });
+      this.pending.clear();
+    };
+    p.on("error", down); p.on("exit", down);
+    p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: {} }) + "\n");
+  }
+  stop() { this.p?.kill(); }
+  ask(method, params = {}) {
+    if (!this.p) this.start();
+    const id = ++seq;
+    return new Promise(r => { this.pending.set(id, r); this.p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"); });
+  }
+}
+
+// One set of Sculta programs. The catalog only answers questions about tools; every chat gets a set of its own.
+const newScene = () => ({ kids: DEFS.map(d => new Child(d)), busy: 0, used: Date.now() });
+const catalog = newScene(), scenes = new Map();
+const drop = key => { scenes.get(key)?.kids.forEach(k => k.stop()); scenes.delete(key); };
+function sceneFor(key) {
+  let s = scenes.get(key);
+  if (!s) {
+    if (scenes.size >= MAX_SCENES) { const old = [...scenes].filter(([, x]) => !x.busy).sort((a, b) => a[1].used - b[1].used)[0]; if (old) drop(old[0]); }
+    scenes.set(key, s = newScene());
+  }
+  return s;
+}
+setInterval(() => { for (const [key, s] of scenes) if (!s.busy && Date.now() - s.used > IDLE) drop(key); }, 60_000).unref();
+
+function chatKey(params, headers) {
+  const meta = params?._meta ?? {};
+  for (const name of ["openai/session", "com.anthropic/session"]) if (typeof meta[name] === "string" && meta[name]) return `${name}:${meta[name]}`;
+  // Apps that send neither id still keep their scene, one per signed-in app.
+  return headers["mcp-session-id"] ? `session:${headers["mcp-session-id"]}` : `caller:${headers["x-plinth-caller"] ?? "local"}`;
+}
+
+// Resolve a path and refuse anything that lands outside the work folder, symlinks included.
+function confine(p) {
+  let head = resolve(WORK, p), tail = [];
+  for (;;) {
+    try { head = realpathSync(head); break; } catch (e) {
+      if (e.code !== "ENOENT" || head === dirname(head)) throw e;
+      tail.unshift(basename(head)); head = dirname(head);
+    }
+  }
+  const full = join(head, ...tail);
+  if (full !== WORK && !full.startsWith(WORK + sep)) throw Error(`'${p}' is outside the work folder`);
+  return full;
+}
+
+const LINK = { name: "file_link", description: "Get a download link, valid for 1 hour, for a file exported to the server's work folder. Use after eval/export so the user can download the model.", inputSchema: { type: "object", properties: { path: { type: "string", description: "Path as passed to eval.out or export.path, e.g. part.glb" } }, required: ["path"] } };
+const owner = new Map(); // public tool name -> { server, name }
+async function listTools() {
+  const replies = await Promise.all(catalog.kids.map(k => k.ask("tools/list"))), all = [], found = new Map();
+  replies.forEach((r, i) => {
+    const def = DEFS[i];
+    if (r.error) { if (def.required) throw Error(r.error.message); return log(`${def.bin}: ${r.error.message}`); }
+    for (const t of r.result.tools) {
+      const name = found.has(t.name) || t.name === LINK.name ? `${def.bin.replaceAll("-", "_")}_${t.name}` : t.name;
+      found.set(name, { server: i, name: t.name }); all.push({ ...t, name });
+    }
+  });
+  owner.clear(); for (const [name, t] of found) owner.set(name, t);
+  return [...all, LINK];
+}
+
+async function callTool(params, headers) {
+  const args = { ...params.arguments };
+  if (params.name === LINK.name) {
+    try {
+      if (typeof args.path !== "string" || !args.path) throw Error("missing path");
+      const file = confine(args.path);
+      if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw Error(`no such file '${args.path}'`);
+      const rel = relative(WORK, file), exp = Math.floor(Date.now() / 1000) + 3600;
+      const sig = createHmac("sha256", KEY).update(`${exp}\n${rel}`).digest("hex");
+      return text(`${PUBLIC_URL}/dl/${exp}/${sig}/${rel.split(sep).map(encodeURIComponent).join("/")}`);
+    } catch (e) { return text(`ERR: ${e.message}`, true); }
+  }
+  if (!owner.size) await listTools();
+  const t = owner.get(params.name);
+  if (!t) return text(`ERR: unknown tool '${params.name}'`, true);
+  try { for (const k of DEFS[t.server].confine ?? []) if (typeof args[k] === "string") args[k] = confine(args[k]); } catch (e) { return text(`ERR: ${e.message}`, true); }
+  const scene = sceneFor(chatKey(params, headers));
+  scene.busy++;
+  try { return await scene.kids[t.server].ask("tools/call", { ...params, name: t.name, arguments: args }); }
+  finally { scene.busy--; scene.used = Date.now(); }
+}
+
+async function answer(m, headers) {
+  if (m?.jsonrpc !== "2.0" || typeof m.method !== "string") return { jsonrpc: "2.0", id: m?.id ?? null, error: { code: -32600, message: "invalid request" } };
+  if (m.id === undefined) return null; // notifications: Sculta's servers ignore them
+  let r;
+  try {
+    r = m.method === "tools/list" ? { result: { tools: await listTools() } }
+      : m.method === "tools/call" ? await callTool(m.params ?? {}, headers)
+      : await catalog.kids[0].ask(m.method, m.params ?? {}); // initialize, ping, prompts/*, resources/*
+  } catch (e) { r = { error: { code: -32603, message: e.message } }; }
+  return { jsonrpc: "2.0", id: m.id, ...(r.error ? { error: r.error } : { result: r.result }) };
+}
+
+http.createServer(async (req, res) => {
+  const reply = (code, body, extra = {}) => { res.writeHead(code, { "content-type": "application/json", ...extra }); res.end(body === undefined ? undefined : JSON.stringify(body)); };
+  try {
+    if (req.url === "/health") return reply(200, { ok: true, scenes: scenes.size });
+    if (req.url !== "/mcp") return reply(404, { error: "not found" });
+    if (req.method === "DELETE") { drop(`session:${req.headers["mcp-session-id"]}`); return res.writeHead(204).end(); }
+    if (req.method !== "POST") return reply(405, { error: "use POST" }, { allow: "POST, DELETE" });
+    const parts = []; let size = 0;
+    for await (const c of req) { if ((size += c.length) > MAX_BODY) return reply(413, { error: "request too large" }, { connection: "close" }); parts.push(c); }
+    let msg; try { msg = JSON.parse(Buffer.concat(parts)); } catch { return reply(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }); }
+    const many = Array.isArray(msg), out = (await Promise.all((many ? msg : [msg]).map(m => answer(m, req.headers)))).filter(Boolean);
+    if (!out.length) return res.writeHead(202).end();
+    const started = (many ? msg : [msg]).some(m => m?.method === "initialize");
+    reply(200, many ? out : out[0], started ? { "mcp-session-id": randomUUID() } : {});
+  } catch (e) { log(e.message); if (!res.headersSent) reply(500, { error: "internal error" }); }
+}).listen(Number(MCP_PORT), "127.0.0.1");
+const stop = () => { for (const s of [catalog, ...scenes.values()]) s.kids.forEach(k => k.stop()); process.exit(0); };
+process.on("SIGTERM", stop); process.on("SIGINT", stop);
