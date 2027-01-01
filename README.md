@@ -377,6 +377,23 @@ If you find Plinth useful, please consider:
 -   💻 Submitting pull requests
 -   📢 Sharing with others
 
+## 📦 Dependencies and Credits
+
+Plinth's own code is written for this project and copies no other project's source. These are downloaded during install, from their official sources:
+
+| What | Why | License |
+|---|---|---|
+| [Sculta](https://github.com/wrong-nebula/sculta) | The 3D modeling engine and its MCP servers. Built on your VM | MIT |
+| [Rust](https://www.rust-lang.org) | Compiles Sculta. Kept for updates | MIT or Apache 2.0 |
+| [Node.js](https://nodejs.org) | Runs Plinth. Only downloaded if your VM has no version 20 or newer | MIT |
+| [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | Only for the tests that run before each update. Brings in other small packages, listed in [`package-lock.json`](package-lock.json) | MIT (the others are MIT, ISC or BSD) |
+| [Blender](https://www.blender.org) | Optional, only with `--with-blender` | GPL |
+| Debian or Ubuntu packages | Build tools, Git, curl and OpenSSL | Various |
+
+Sculta's build also downloads the Rust packages that Sculta uses. They're listed in [its `Cargo.lock`](https://github.com/wrong-nebula/sculta/blob/main/Cargo.lock).
+
+While it runs, Plinth itself uses only what's built into Node.js.
+
 ## 📄 License
 
 [MIT](LICENSE). Sculta is a separate project with its own MIT license.
