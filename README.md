@@ -97,7 +97,43 @@ Plinth adds one tool of its own, `file_link`, for download links.
 
 An open connection uses about 20 MB of memory. Building Sculta is the heavy part, at about 1.6 GB, so the installer adds temporary swap on small machines.
 
-### 📦 Install
+### 🪄 Let Claude Install It on Zipbox
+
+The easiest way to get started. Claude creates the VM, installs Plinth and sets up the HTTPS address for you.
+
+1.  **Connect Zipbox to Claude**: open [Connectors](https://claude.ai/customize/connectors), choose **Add**, then **Add custom connector**, and enter `https://mcp.zipbox.ai`. Sign in to Zipbox when asked. In Claude Code, run:
+
+    ```bash
+    claude mcp add --transport http zipbox https://mcp.zipbox.ai
+    ```
+
+2.  **Paste this prompt** into a new chat:
+
+    ```text
+    Deploy Plinth (https://github.com/idhamsy/plinth) on a new Zipbox box, using the Zipbox tools. Plinth runs Sculta's 3D modeling tools as a remote MCP server.
+
+    1. Check my existing boxes first. Don't change, resize or delete any of them.
+    2. Create a new public box named "plinth" with tier "xs" (1 CPU, 2 GB). If I already have a box with that name, ask me for another name. Tell me the hourly price it reports.
+    3. Create a preview link for port 8090 with the label "mcp". Keep the URL it returns. It won't answer until the install is done.
+    4. Start this as a background command, with the URL from step 3 in place of PREVIEW_URL:
+       apt-get update && apt-get install -y git && git clone https://github.com/idhamsy/plinth /opt/plinth-src && cd /opt/plinth-src && ./install.sh --url PREVIEW_URL
+    5. Follow its output until it ends. It compiles Sculta, so expect 10 minutes or more with quiet stretches. Don't start it twice. If it fails, show me the error and stop.
+    6. Check that PREVIEW_URL/health answers {"ok":true}, that PREVIEW_URL/mcp answers 401 without a token, and that the services plinth-mcp and plinth-gateway are active.
+    7. Don't print or read the token in this chat. Tell me to open the box's terminal in the Zipbox dashboard and run: cat /etc/plinth/token
+    8. Finish with the connector URL (PREVIEW_URL/mcp) and these steps: in Claude, go to Connectors > Add > Add custom connector, enter the URL, choose API key, and paste the token.
+    ```
+
+3.  **Get your token** from the box's terminal in the Zipbox dashboard, then [connect Claude](#-connect-claude).
+
+> **Note**: A running box costs money until you pause or delete it, and pausing takes the connector offline. Want weekly updates? Add `--auto-update` to the install command in the prompt.
+
+**To update later**, paste this:
+
+```text
+On my Zipbox box "plinth", run `sculta_before=$(cat /opt/plinth/current/VERSION); plinth-update; echo "was $sculta_before, now $(cat /opt/plinth/current/VERSION)"` as a background command and follow it until it ends. It can take 10 minutes or more, and it clears open Sculta scenes. Then tell me the old and new Sculta versions. If it fails, show me the error and check that plinth-mcp is still active.
+```
+
+### 📦 Install It Yourself
 
 1.  **Run the installer** with the address you'll use:
 
