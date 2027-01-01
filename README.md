@@ -1,21 +1,94 @@
-# Plinth
+# Plinth - Self-Hosted Remote MCP for Sculta 3D Modeling. One Connector for Claude + 1 Command Install
+
+<div align="center">
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/idhamsy/plinth/actions/workflows/ci.yml/badge.svg)](https://github.com/idhamsy/plinth/actions/workflows/ci.yml)
+![Remote MCP](https://img.shields.io/badge/MCP-Remote-6E56CF)
+![Node.js](https://img.shields.io/badge/Node.js-20+-5FA04E?logo=nodedotjs&logoColor=white)
+
+![Easy Setup](https://img.shields.io/badge/Setup-Easy-brightgreen)
+![Debian and Ubuntu](https://img.shields.io/badge/Debian_%2F_Ubuntu-Supported-A81D33?logo=debian&logoColor=white)
+![Small VM](https://img.shields.io/badge/Runs_on-1_CPU_%2F_2_GB-success)
+![No GPU](https://img.shields.io/badge/GPU-Not_needed-blue)
+
+![GitHub stars](https://img.shields.io/github/stars/idhamsy/plinth?style=social)
+![GitHub forks](https://img.shields.io/github/forks/idhamsy/plinth?style=social)
+
+</div>
+
+**The open-source way to run Sculta's 3D modeling tools on your own VM and use them from Claude.**
 
 A plinth is the base a sculpture stands on. This one is for [Sculta](https://github.com/wrong-nebula/sculta): run its 3D modeling tools on your own small VM and use them from Claude or any other app that supports remote MCP.
 
-Sculta's MCP servers only work on the computer they run on. This project puts them behind one HTTPS address, protected by a token:
+Sculta's MCP servers only work on the computer they run on. This project puts them behind one HTTPS address, protected by a token. Describe a part in plain words, see a preview in the chat, and download the model.
 
-- **One connector for everything:** modeling, CAD, 3D print checks, stress analysis and sheet metal.
-- **Separate scenes:** each connection gets its own, so people don't change each other's work.
-- **Files in and out:** download links that expire after 1 hour, and uploads up to 100 MB.
-- **Safe updates:** each new Sculta version is built and tested first. If the test fails, the old version keeps running.
+<div align="center">
 
-This is an independent project, not made by the Sculta team. It contains none of Sculta's code; the installer downloads that from Sculta's own repository.
+<img src="assets/sample-plate.png" alt="A steel plate with five holes, shown from four angles" width="520">
 
-## What you need
+*An 80 × 50 × 6 mm plate, made by asking Claude*
 
-- Debian or Ubuntu with systemd, and root access. 64-bit Intel, AMD or ARM.
-- An HTTPS address that reaches the VM.
-- No GPU.
+</div>
+
+> **Note**: This is an independent project, not made by the Sculta team. It contains none of Sculta's code; the installer downloads that from Sculta's own repository.
+
+## ✨ Features
+
+### 🚀 Core Features
+
+- **One Connector for Everything**: Modeling, CAD, 3D print checks, stress analysis and sheet metal
+- **Separate Scenes**: Each connection gets its own, so people don't change each other's work
+- **Previews in the Chat**: Claude gets an image of each model, so it can see and fix its own work
+- **Small VM, No GPU**: An open connection uses about 20 MB of memory
+
+### 📁 Files In and Out
+
+- **Download Links**: Get a link to any exported file. It expires after 1 hour
+- **Uploads**: Bring your own STEP or mesh files, up to 100 MB
+- **Many Formats**: GLB, STEP, STL, 3MF, OBJ, SVG, PNG and more, plus `.blend` with Blender
+
+### 🔄 Safe Updates
+
+- **Tested First**: Each new Sculta version is built and tested before it's used. If the test fails, the old version keeps running
+- **Go Back Any Time**: Switch to a specific Sculta version with one command
+- **Automatic if You Want**: Turn on a weekly update check with one option
+- **New Tools Appear by Themselves**: Tools that Sculta adds to its existing servers need no changes here
+- **Weekly Compatibility Check**: GitHub installs the latest release and the newest code on a clean VM, to catch Sculta changes that break this setup
+
+### 🔐 Security
+
+- **Token Protected**: Requests without your token are refused
+- **Limited Access**: The services run as users without login or root rights and can write only to the work folder
+- **Isolated Builds**: Sculta is compiled by a separate user that can't read your token or files
+
+## 🎯 Built for Every Need
+
+- **🖨️ 3D Printing**: Design a part, check that it's printable, and export 3MF or STL
+- **⚙️ Mechanical Parts**: Make brackets, plates and enclosures, and export STEP for CAD
+- **🔩 Engineering Checks**: Run quick stress analysis, ISO fits and bend calculations
+- **🎮 Web, Games and AR**: Export GLB models
+- **👥 Small Teams**: Share one server, each person with their own scene
+
+## 🧩 What You Get
+
+| Sculta server | What it does |
+|---|---|
+| `sculta-mcp` | Build, inspect, undo and export models |
+| `sculta-cad` | Read STEP files, check CNC parts, solve sketches, look up ISO fits |
+| `sculta-print` | Check and prepare models for 3D printing |
+| `sculta-fem` | Stress and bending analysis |
+| `sculta-sheet` | Sheet metal bends and flat patterns |
+
+Plinth adds one tool of its own, `file_link`, for download links.
+
+## 🚀 Quick Start
+
+### Prerequisites
+
+- Debian or Ubuntu with systemd, and root access. 64-bit Intel, AMD or ARM
+- An HTTPS address that reaches the VM
+- No GPU
 
 | Size | Good for |
 |---|---|
@@ -24,80 +97,107 @@ This is an independent project, not made by the Sculta team. It contains none of
 
 An open connection uses about 20 MB of memory. Building Sculta is the heavy part, at about 1.6 GB, so the installer adds temporary swap on small machines.
 
-## Install
+### 📦 Install
 
-```bash
-git clone https://github.com/idhamsy/plinth
-cd plinth
-sudo ./install.sh --url https://sculta.example.com
-```
+1.  **Run the installer** with the address you'll use:
 
-Then forward HTTPS to port 8090 on the VM itself.
+    ```bash
+    git clone https://github.com/idhamsy/plinth
+    cd plinth
+    sudo ./install.sh --url https://sculta.example.com
+    ```
 
-**On [Zipbox](https://zipbox.ai):** create a preview of port 8090 with the label `mcp`. For a box called `my-box`, the address to pass to `--url` is `https://mcp--my-box.zbox.sh`.
+2.  **Forward HTTPS** to port 8090 on the VM itself:
 
-**On any other VM:** point a domain at it and use a proxy such as [Caddy](https://caddyserver.com), which gets the certificate for you. This is the whole Caddyfile:
+    -   **On [Zipbox](https://zipbox.ai)**: create a preview of port 8090 with the label `mcp`. For a box called `my-box`, the address to pass to `--url` is `https://mcp--my-box.zbox.sh`.
+    -   **On any other VM**: point a domain at it and use a proxy such as [Caddy](https://caddyserver.com), which gets the certificate for you. This is the whole Caddyfile:
 
-```
-sculta.example.com {
-	reverse_proxy 127.0.0.1:8090
-}
-```
+        ```
+        sculta.example.com {
+        	reverse_proxy 127.0.0.1:8090
+        }
+        ```
 
-Options: `--ref main` follows Sculta's newest code instead of its releases, `--auto-update` checks for updates weekly, `--no-blender` skips Blender, and `--port` changes the local port. To change a setting later, run the installer again.
+3.  **Show your token**, and treat it like a password:
 
-## Connect Claude
+    ```bash
+    sudo cat /etc/plinth/token
+    ```
 
-1. Show your token with `sudo cat /etc/plinth/token`. Treat it like a password.
-2. In Claude, open [Connectors](https://claude.ai/customize/connectors) and choose **Add**, then **Add custom connector**.
-3. Enter your address with `/mcp` at the end, such as `https://sculta.example.com/mcp`.
-4. Choose **API key**, paste the token, and send it as `Authorization` or `X-API-Key`.
+### 🤖 Connect Claude
 
-For Claude Code:
+1.  In Claude, open [Connectors](https://claude.ai/customize/connectors) and choose **Add**, then **Add custom connector**.
+2.  Enter your address with `/mcp` at the end, such as `https://sculta.example.com/mcp`.
+3.  Choose **API key**, paste the token, and send it as `Authorization` or `X-API-Key`.
+
+**For Claude Code:**
 
 ```bash
 claude mcp add --transport http sculta https://sculta.example.com/mcp --header "Authorization: Bearer YOUR_TOKEN"
 ```
 
-Then ask: *"Use Sculta to make an 80 × 50 × 6 mm plate with four 5.5 mm corner holes. Show me a preview and give me the STEP file."*
+That's it! Now ask:
 
-To use your own file, upload it, then refer to it by name:
+> *"Use Sculta to make an 80 × 50 × 6 mm plate with four 5.5 mm corner holes. Show me a preview and give me the STEP file."*
+
+### 📤 Use Your Own Files
+
+Upload a file, then refer to it by name:
 
 ```bash
 curl -T part.step -H "X-API-Key: YOUR_TOKEN" https://sculta.example.com/files/part.step
 ```
 
-## Update
+### 🔧 Installer Options
+
+| Option | What it does |
+|---|---|
+| `--url URL` | The public address, without `/mcp`. Needed the first time |
+| `--ref main` | Follows Sculta's newest code instead of its releases. Also takes a version, such as `v0.6.0` |
+| `--auto-update` | Checks for updates weekly. `--no-auto-update` turns that off |
+| `--no-blender` | Skips Blender, so no `.blend` or `.fbx` export |
+| `--port PORT` | Changes the local port from 8090 |
+
+To change a setting later, run the installer again.
+
+## 🔄 Updating
 
 ```bash
 sudo plinth-update          # the version you chose at install (the latest release by default)
 sudo plinth-update v0.6.0   # a specific version, also to go back
 ```
 
-Updating restarts Sculta, which clears open scenes. Exported files stay. Tools that Sculta adds to its existing servers appear by themselves. If Sculta adds a whole new server, add a line for it in [`app/servers.json`](app/servers.json).
+-   **Open scenes are cleared**, because updating restarts Sculta. Exported files stay.
+-   **New tools** that Sculta adds to its existing servers appear by themselves.
+-   **New servers** need one line each in [`app/servers.json`](app/servers.json).
+-   **To update Plinth itself**, run `git pull` and then `sudo ./install.sh`.
 
-A weekly GitHub check installs the latest release and the newest code on a clean VM, to catch Sculta changes that break this setup.
+## 💡 Good to Know
 
-To update this project itself, run `git pull` and then `sudo ./install.sh`.
+-   **Scenes are temporary.** They clear after 30 idle minutes or a restart. Export what you want to keep.
+-   **Exported files are never deleted for you.** They're in `/srv/plinth/work`.
+-   **Everyone with the token shares that folder.** Use one install per person or team you don't want to share files with.
+-   **A download link works for anyone who has it** until it expires.
+-   **Very detailed models are hard on STEP.** A million faces made a 1.4 GB file and needed all the memory of a 2 GB machine. Use GLB, STL or 3MF for those.
+-   **Sculta limits imports** to 200,000 triangles per mesh, whatever the size of your VM.
+-   **FBX** isn't available through MCP. On the VM, run `sculta convert part.glb -o part.fbx` (needs Blender).
+-   **`sheet_fold`** ignores its `out` option in Sculta 0.6.0, so it saves no file.
 
-## Good to know
-
-- **Scenes are temporary.** They clear after 30 idle minutes or a restart. Export what you want to keep.
-- **Exported files are never deleted for you.** They're in `/srv/plinth/work`.
-- **Everyone with the token shares that folder.** Use one install per person or team you don't want to share files with.
-- **A download link works for anyone who has it** until it expires.
-- **Very detailed models are hard on STEP.** A million faces made a 1.4 GB file and needed all the memory of a 2 GB machine. Use GLB, STL or 3MF for those.
-- **Sculta limits imports** to 200,000 triangles per mesh, whatever the size of your VM.
-- **FBX** isn't available through MCP. On the VM, run `sculta convert part.glb -o part.fbx` (needs Blender).
-- **`sheet_fold`** ignores its `out` option in Sculta 0.6.0, so it saves no file.
-
-## How it works
+## 🛠️ How It Works
 
 ```
 Claude ── HTTPS ──> your proxy ──> gateway.mjs ──> supergateway ──> merge.mjs ──> Sculta's MCP servers
                                    token, files    one process      one tool
                                                    per session      list
 ```
+
+-   **[Sculta](https://github.com/wrong-nebula/sculta)**: The 3D modeling engine and its MCP servers
+-   **[supergateway](https://www.npmjs.com/package/supergateway)**: Turns local MCP servers into remote ones, one process per session
+-   **Node.js**: Runs the token gateway and the merged tool list
+-   **systemd**: Starts everything on boot and keeps it contained
+-   **Blender** (optional): `.blend` and `.fbx` export
+
+## 🔐 Security
 
 The services run as users without login or root rights and can write only to the work folder. Sculta is compiled by a separate user that can't read your token or files.
 
@@ -107,8 +207,47 @@ To change the token, delete it and run the installer again:
 sudo rm /etc/plinth/token && sudo ./install.sh
 ```
 
-If something goes wrong, look at `sudo journalctl -u plinth-gateway -u plinth-mcp`.
+> **Note**: Anyone with the token can use your server and its files. Don't post it in chats or commit it to a repo.
 
-## License
+## 🐛 Troubleshooting and Issues
+
+If something goes wrong, look at the logs:
+
+```bash
+sudo journalctl -u plinth-gateway -u plinth-mcp
+```
+
+Found a bug or have an idea? **Go to [GitHub Issues](https://github.com/idhamsy/plinth/issues)**. For problems with the modeling itself, use [Sculta's issues](https://github.com/wrong-nebula/sculta/issues).
+
+## 🤝 Contributing
+
+Contributions are welcome!
+
+1.  Fork the repository
+2.  Create a feature branch (`git checkout -b feature/amazing-feature`)
+3.  Commit your changes (`git commit -m 'Add amazing feature'`)
+4.  Push to the branch (`git push origin feature/amazing-feature`)
+5.  Open a Pull Request
+
+## 🌟 Support the Project
+
+If you find Plinth useful, please consider:
+
+-   ⭐ Starring the repository
+-   🐛 Reporting bugs and requesting features
+-   💻 Submitting pull requests
+-   📢 Sharing with others
+
+## 📄 License
 
 [MIT](LICENSE). Sculta is a separate project with its own MIT license.
+
+## 🔗 Links
+
+-   **GitHub**: [Repository](https://github.com/idhamsy/plinth)
+-   **Issues**: [Report a Bug](https://github.com/idhamsy/plinth/issues)
+-   **Sculta**: [wrong-nebula/sculta](https://github.com/wrong-nebula/sculta)
+
+---
+
+**Built with ❤️ for makers who design with AI**
