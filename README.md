@@ -101,9 +101,9 @@ An open connection uses about 20 MB of memory. Building Sculta is the heavy part
 
 The easiest way to get started. Claude creates the VM, installs Plinth and sets up the HTTPS address for you.
 
-1.  **Create a Zipbox account**: new to Zipbox? [Sign up with our invite link](https://zipbox.ai/r/idham-z6d8) to get free credits.
+1.  **Create a [Zipbox](https://zipbox.ai/r/idham-z6d8) account**: new to Zipbox? [Sign up with our invite link](https://zipbox.ai/r/idham-z6d8) to get free credits.
 
-    > **Disclosure**: This is an invite link. We may earn Zipbox credit if you sign up through it. You don't have to use it: you can go to [zipbox.ai](https://zipbox.ai) directly, and Plinth works the same on any supported VM.
+    > **Disclosure**: The Zipbox links in this step are invite links. We may earn Zipbox credit if you sign up through them. You don't have to use them: you can go to [zipbox.ai](https://zipbox.ai) directly, and Plinth works the same on any supported VM.
 
 2.  **Connect Zipbox to Claude**: open [Connectors](https://claude.ai/customize/connectors), choose **Add**, then **Add custom connector**, and enter `https://mcp.zipbox.ai`. Sign in to Zipbox when asked. In Claude Code, run:
 
