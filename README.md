@@ -70,7 +70,7 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 - **Go Back Any Time**: Switch to an earlier Sculta version with one command, if it passes the test
 - **Automatic if You Want**: Turn on a weekly update check with one option
 - **New Tools Appear by Themselves**: Tools that Sculta adds to its existing servers need no changes here
-- **Weekly Compatibility Check**: GitHub installs the latest release and the newest code on clean VMs, Intel/AMD and ARM, to catch Sculta changes that break this setup
+- **Weekly Compatibility Check**: GitHub installs the latest release (on Intel/AMD and ARM) and the newest code (on Intel/AMD) on clean VMs, to catch Sculta changes that break this setup
 
 ### 🔐 Security
 
