@@ -101,13 +101,17 @@ An open connection uses about 20 MB of memory. Building Sculta is the heavy part
 
 The easiest way to get started. Claude creates the VM, installs Plinth and sets up the HTTPS address for you.
 
-1.  **Connect Zipbox to Claude**: open [Connectors](https://claude.ai/customize/connectors), choose **Add**, then **Add custom connector**, and enter `https://mcp.zipbox.ai`. Sign in to Zipbox when asked. In Claude Code, run:
+1.  **Create a Zipbox account**: new to Zipbox? [Sign up with our invite link](https://zipbox.ai/r/idham-z6d8) to get free credits.
+
+    > **Disclosure**: This is an invite link. We may earn Zipbox credit if you sign up through it. You don't have to use it: you can go to [zipbox.ai](https://zipbox.ai) directly, and Plinth works the same on any supported VM.
+
+2.  **Connect Zipbox to Claude**: open [Connectors](https://claude.ai/customize/connectors), choose **Add**, then **Add custom connector**, and enter `https://mcp.zipbox.ai`. Sign in to Zipbox when asked. In Claude Code, run:
 
     ```bash
     claude mcp add --transport http zipbox https://mcp.zipbox.ai
     ```
 
-2.  **Paste this prompt** into a new chat:
+3.  **Paste this prompt** into a new chat:
 
     ```text
     Deploy Plinth (https://github.com/idhamsy/plinth) on a new Zipbox box, using the Zipbox tools. Plinth runs Sculta's 3D modeling tools as a remote MCP server.
@@ -123,7 +127,7 @@ The easiest way to get started. Claude creates the VM, installs Plinth and sets 
     8. Finish with the connector URL (PREVIEW_URL/mcp) and these steps: in Claude, go to Connectors > Add > Add custom connector, enter the URL, choose API key, and paste the token.
     ```
 
-3.  **Get your token** from the box's terminal in the Zipbox dashboard, then [connect Claude](#-connect-claude).
+4.  **Get your token** from the box's terminal in the Zipbox dashboard, then [connect Claude](#-connect-claude).
 
 > **Note**: A running box costs money until you pause or delete it, and pausing takes the connector offline. Want weekly updates? Add `--auto-update` to the install command in the prompt.
 
