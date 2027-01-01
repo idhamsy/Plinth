@@ -333,6 +333,7 @@ sudo plinth-update v0.6.0   # a specific version, also to go back
 -   **New tools** that Sculta adds to its existing servers appear by themselves.
 -   **New servers** need one line each in [`app/servers.json`](app/servers.json).
 -   **To update Plinth itself**, run `git pull` and then `sudo ./install.sh`.
+-   **New tools don't show up in your AI app?** Most apps remember the tool list. Refresh the plugin in ChatGPT, or disconnect and reconnect the connector in Claude, then start a new chat.
 
 ## 💡 Good to Know
 
