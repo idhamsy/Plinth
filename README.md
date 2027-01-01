@@ -70,7 +70,7 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 - **Go Back Any Time**: Switch to an earlier Sculta version with one command, if it passes the test
 - **Automatic if You Want**: Turn on a weekly update check with one option
 - **New Tools Appear by Themselves**: Tools that Sculta adds to its existing servers need no changes here
-- **Weekly Compatibility Check**: GitHub installs the latest release and the newest code on a clean VM, to catch Sculta changes that break this setup
+- **Weekly Compatibility Check**: GitHub installs the latest release and the newest code on clean VMs, Intel/AMD and ARM, to catch Sculta changes that break this setup
 
 ### 🔐 Security
 
@@ -105,7 +105,7 @@ Plinth adds one tool of its own, `file_link`, for download links.
 ### Prerequisites
 
 - Debian or Ubuntu with systemd, and root access. Tested on Debian 13 and Ubuntu 24.04
-- A 64-bit Intel or AMD processor. ARM should work too, but isn't tested yet
+- A 64-bit Intel, AMD or ARM processor. ARM is tested on Ubuntu 24.04
 - A VM you don't share with people you don't trust
 - An HTTPS address that reaches the VM
 - No GPU
