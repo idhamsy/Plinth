@@ -1,0 +1,23 @@
+[Unit]
+Description=Token gateway for Sculta MCP
+After=network.target plinth-mcp.service
+
+[Service]
+User=plinth-gw
+Group=plinth
+UMask=0007
+EnvironmentFile=/etc/plinth/config
+Environment=SCULTA_WORK=/srv/plinth/work
+LoadCredential=token:/etc/plinth/token
+LoadCredential=linkkey:/etc/plinth/linkkey
+ExecStart=@NODE@ /opt/plinth/app/gateway.mjs
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/plinth/work
+
+[Install]
+WantedBy=multi-user.target

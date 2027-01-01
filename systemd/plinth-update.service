@@ -1,0 +1,9 @@
+[Unit]
+Description=Update Sculta if a new version passes its test
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/plinth/scripts/update.sh
+Nice=10

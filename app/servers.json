@@ -1,0 +1,7 @@
+[
+  { "bin": "sculta-mcp", "args": ["--root", "{work}"], "required": true },
+  { "bin": "sculta-cad", "args": ["--mcp", "--root", "{work}"] },
+  { "bin": "sculta-print", "args": ["--mcp", "--root", "{work}"] },
+  { "bin": "sculta-fem", "args": ["mcp"], "confine": ["path", "input", "out"] },
+  { "bin": "sculta-sheet", "args": ["mcp"], "confine": ["path", "input", "out"] }
+]

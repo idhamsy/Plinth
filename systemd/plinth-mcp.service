@@ -1,0 +1,24 @@
+[Unit]
+Description=Sculta MCP servers over Streamable HTTP
+After=network.target
+
+[Service]
+User=plinth
+Group=plinth
+UMask=0007
+WorkingDirectory=/srv/plinth/work
+EnvironmentFile=/etc/plinth/config
+Environment=SCULTA_BIN=/opt/plinth/current SCULTA_WORK=/srv/plinth/work PATH=/usr/local/bin:/usr/bin:/bin
+LoadCredential=linkkey:/etc/plinth/linkkey
+ExecStart=@NODE@ /opt/plinth/node_modules/supergateway/dist/index.js --stdio "@NODE@ /opt/plinth/app/merge.mjs" --outputTransport streamableHttp --stateful --sessionTimeout 1800000 --host 127.0.0.1 --port ${MCP_PORT} --logLevel none
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/plinth/work
+MemoryMax=75%
+
+[Install]
+WantedBy=multi-user.target

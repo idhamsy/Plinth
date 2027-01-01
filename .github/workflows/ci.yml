@@ -1,0 +1,35 @@
+# Installs on a clean VM and tests over HTTP. The weekly run catches Sculta changes that break this setup.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        sculta: [latest, main]
+    name: Sculta ${{ matrix.sculta }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install
+        env:
+          REF: ${{ matrix.sculta }}
+        run: sudo ./install.sh --url http://127.0.0.1:8090 --ref "$REF" --no-blender
+      - name: Test over HTTP
+        run: |
+          NODE=$(sudo sed -n 's/^NODE=//p' /etc/plinth/config)
+          sudo cat /etc/plinth/token | "$NODE" /opt/plinth/test/http.mjs http://127.0.0.1:8090
+      - name: Logs
+        if: failure()
+        run: sudo journalctl -u plinth-mcp -u plinth-gateway --no-pager -n 100

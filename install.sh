@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Install or reconfigure Plinth on Debian or Ubuntu with systemd. Safe to run again.
+set -euo pipefail
+umask 022
+usage() { cat <<'U'
+Usage: sudo ./install.sh --url https://your-address [options]
+  --url URL        public address people connect to, without /mcp (required the first time)
+  --ref REF        Sculta version: latest (default), main, or a tag such as v0.6.0
+  --port PORT      local port your HTTPS proxy forwards to (default 8090)
+  --auto-update    check for a new Sculta version every week
+  --no-auto-update turn that off
+  --no-blender     skip Blender (no .blend or .fbx export)
+U
+}
+URL='' REF='' PORT='' AUTO='' BLENDER=1
+while [ $# -gt 0 ]; do case $1 in
+  --url) URL=${2:?}; shift 2;; --ref) REF=${2:?}; shift 2;; --port) PORT=${2:?}; shift 2;;
+  --auto-update) AUTO=1; shift;; --no-auto-update) AUTO=0; shift;; --no-blender) BLENDER=0; shift;;
+  -h|--help) usage; exit 0;; *) echo "Unknown option: $1" >&2; usage >&2; exit 2;; esac; done
+[ "$(id -u)" = 0 ] || { echo "Run this as root." >&2; exit 1; }
+command -v apt-get >/dev/null && [ -d /run/systemd/system ] || { echo "This needs Debian or Ubuntu with systemd." >&2; exit 1; }
+
+HERE=$(cd "$(dirname "$0")" && pwd) ROOT=/opt/plinth ETC=/etc/plinth WORK=/srv/plinth/work
+# Settings given now win over the saved ones.
+if [ -f $ETC/config ]; then
+  saved() { sed -n "s/^$1=//p" $ETC/config; }
+  URL=${URL:-$(saved PUBLIC_URL)}; REF=${REF:-$(saved SCULTA_REF)}; PORT=${PORT:-$(saved PORT)}
+fi
+REF=${REF:-latest}; PORT=${PORT:-8090}; URL=${URL%/}; URL=${URL%/mcp}
+[[ $URL =~ ^https?://[A-Za-z0-9.:-]+$ ]] || { echo "Give --url, for example https://sculta.example.com" >&2; exit 2; }
+[[ $REF =~ ^[A-Za-z0-9._/-]+$ && $REF != -* ]] || { echo "Bad --ref" >&2; exit 2; }
+[[ $PORT =~ ^[0-9]+$ ]] || { echo "Bad --port" >&2; exit 2; }
+
+echo "==> Installing system packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq --no-install-recommends build-essential ca-certificates curl git openssl util-linux xz-utils >/dev/null
+[ $BLENDER = 0 ] || apt-get install -y -qq --no-install-recommends blender python3-numpy >/dev/null
+
+mkdir -p $ROOT/releases $ETC $WORK
+NODE=$(command -v node || true)
+if [ -z "$NODE" ] || [ "$("$NODE" -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
+  NODE=$ROOT/node/bin/node
+  if [ ! -x $NODE ]; then
+    echo "==> Installing Node.js 22 into $ROOT/node"
+    case $(uname -m) in x86_64) A=x64;; aarch64) A=arm64;; *) echo "Unsupported CPU" >&2; exit 1;; esac
+    T=$(mktemp -d); B=https://nodejs.org/dist/latest-v22.x
+    curl -fsSL $B/SHASUMS256.txt -o "$T/sums"
+    F=$(awk -v s="linux-$A.tar.xz" 'index($2, s) { print $2 }' "$T/sums")
+    curl -fsSL "$B/$F" -o "$T/$F"; (cd "$T" && grep " $F\$" sums | sha256sum -c --quiet)
+    mkdir -p $ROOT/node; tar -xJf "$T/$F" -C $ROOT/node --strip-components=1; rm -rf "$T"
+  fi
+fi
+PATH=$(dirname "$NODE"):$PATH; export PATH
+
+echo "==> Installing the gateway"
+getent passwd plinth >/dev/null || useradd --system --home-dir /srv/plinth --shell /usr/sbin/nologin plinth
+getent passwd plinth-gw >/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin -g plinth plinth-gw
+getent passwd plinth-build >/dev/null || useradd --system --home-dir $ROOT/build --shell /usr/sbin/nologin plinth-build
+chown plinth:plinth /srv/plinth $WORK; chmod 750 /srv/plinth; chmod 2770 $WORK
+for f in app scripts systemd test package.json package-lock.json; do rm -rf "${ROOT:?}/$f"; cp -r "$HERE/$f" $ROOT/; done
+(cd $ROOT && npm ci --omit=dev --no-audit --no-fund --silent)
+chown -R root:root $ROOT/app $ROOT/scripts $ROOT/test $ROOT/node_modules; chmod -R go-w $ROOT/app $ROOT/scripts $ROOT/test $ROOT/node_modules
+(umask 077; for s in token linkkey; do [ -s $ETC/$s ] || openssl rand -hex 32 > $ETC/$s; done)
+printf 'PUBLIC_URL=%s\nSCULTA_REF=%s\nPORT=%s\nMCP_PORT=9201\nNODE=%s\n' "$URL" "$REF" "$PORT" "$NODE" > $ETC/config
+for u in $ROOT/systemd/*.service $ROOT/systemd/*.timer; do sed "s#@NODE@#$NODE#g" "$u" > /etc/systemd/system/"$(basename "$u")"; done
+cp -r $ROOT/systemd/*.d /etc/systemd/system/
+ln -sfn $ROOT/scripts/update.sh /usr/local/bin/plinth-update
+systemctl daemon-reload
+
+$ROOT/scripts/update.sh --no-restart
+ln -sfn $ROOT/current/sculta /usr/local/bin/sculta
+systemctl enable --quiet plinth-mcp plinth-gateway
+systemctl restart plinth-mcp plinth-gateway
+[ "$AUTO" != 1 ] || systemctl enable --now --quiet plinth-update.timer
+[ "$AUTO" != 0 ] || systemctl disable --now --quiet plinth-update.timer
+for _ in $(seq 30); do curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && break; sleep 1; done
+curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null || { echo "The gateway did not start: journalctl -u plinth-gateway" >&2; exit 1; }
+cat <<D
+
+Ready.
+  Forward HTTPS for $URL to 127.0.0.1:$PORT
+  Connector URL:  $URL/mcp
+  Show the token: sudo cat $ETC/token
+D
