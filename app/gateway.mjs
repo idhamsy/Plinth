@@ -1,4 +1,4 @@
-// Public edge: a token for /mcp and uploads, signed links that expire for downloads.
+// Public edge: a token or sign-in for /mcp, the token for uploads, signed links that expire for downloads.
 // Listens on loopback only; put HTTPS in front of it.
 import http from "node:http";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
@@ -7,11 +7,13 @@ import { open, rename, unlink } from "node:fs/promises";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { basename, join, resolve, sep } from "node:path";
+import { createOAuth } from "./oauth.mjs";
 
-const { CREDENTIALS_DIRECTORY: CREDS, SCULTA_WORK, PORT = "8090", MCP_PORT = "9201" } = process.env;
+const { CREDENTIALS_DIRECTORY: CREDS, SCULTA_WORK, PUBLIC_URL, PORT = "8090", MCP_PORT = "9201" } = process.env;
 const WORK = realpathSync(SCULTA_WORK), secret = n => readFileSync(join(CREDS, n), "utf8").trim();
 const TOKEN = secret("token"), KEY = secret("linkkey"), MAX_UPLOAD = 100 * 1024 * 1024;
 if (TOKEN.length < 32 || KEY.length < 32) throw Error("token and linkkey must be at least 32 characters");
+const oauth = createOAuth({ publicUrl: PUBLIC_URL, token: TOKEN, secret: KEY });
 const hash = s => createHash("sha256").update(s).digest(), same = (a, b) => timingSafeEqual(hash(a), hash(b));
 const reply = (res, code, body, extra = {}) => { res.writeHead(code, { "content-type": "application/json", ...extra }); res.end(JSON.stringify(body) + "\n"); };
 
@@ -47,11 +49,12 @@ function proxy(req, res) {
 }
 
 async function route(req, res) {
-  const path = req.url.split("?")[0];
+  const [path, query = ""] = req.url.split("?");
   if (path === "/health") return reply(res, 200, { ok: true });
   if (path.startsWith("/dl/") && ["GET", "HEAD"].includes(req.method)) return download(req, res, path);
+  if (await oauth.handle(req, res, path, query)) return;
   const key = req.headers["x-api-key"] ?? (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
-  if (!same(key, TOKEN)) return reply(res, 401, { error: "unauthorized" }, { "www-authenticate": "Bearer" });
+  if (!same(key, TOKEN) && !(path === "/mcp" && oauth.valid(key))) return reply(res, 401, { error: "unauthorized" }, { "www-authenticate": oauth.challenge });
   if (path === "/mcp") return proxy(req, res);
   if (path.startsWith("/files/") && req.method === "PUT") return upload(req, res, path);
   reply(res, 404, { error: "not found" });

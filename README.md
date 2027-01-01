@@ -1,4 +1,4 @@
-# Plinth - Self-Hosted Remote MCP for Sculta 3D Modeling. One Connector for Claude + 1 Command Install
+# Plinth - Self-Hosted Remote MCP for Sculta 3D Modeling. For Claude, ChatGPT and Any AI App + 1 Command Install
 
 <div align="center">
 
@@ -17,29 +17,45 @@
 
 </div>
 
-**The open-source way to run Sculta's 3D modeling tools on your own VM and use them from Claude.**
+**3D modeling by chat, even in AI apps that can't run anything on your computer: Claude on the web, iPhone and Android, ChatGPT on the web, and any other app that supports remote MCP.**
 
-A plinth is the base a sculpture stands on. This one is for [Sculta](https://github.com/wrong-nebula/sculta): run its 3D modeling tools on your own small VM and use them from Claude or any other app that supports remote MCP.
+A plinth is the base a sculpture stands on. This one is for [Sculta](https://github.com/wrong-nebula/sculta): run its 3D modeling tools on your own small VM and use them from any AI app that supports remote MCP.
 
-Sculta's MCP servers only work on the computer they run on. This project puts them behind one HTTPS address, protected by a token. Describe a part in plain words, see a preview in the chat, and download the model.
+Sculta's MCP servers only work on the computer they run on. That's fine for a coding agent on your laptop, but web and phone apps can't reach them. This project puts them behind one HTTPS address, protected by a token, so those apps can. Describe a part in plain words, see a preview in the chat, and download the model.
 
 <div align="center">
 
 <img src="assets/sample-plate.png" alt="A steel plate with five holes, shown from four angles" width="520">
 
-*An 80 × 50 × 6 mm plate, made by asking Claude*
+*An 80 × 50 × 6 mm plate, made by asking an AI agent*
 
 </div>
 
 > **Note**: This is an independent project, not made by the Sculta team. It contains none of Sculta's code; the installer downloads that from Sculta's own repository.
 
+## 🌍 Who Is This For?
+
+**You need Plinth if your AI app only supports remote MCP**, or if you want the same 3D tools on every device.
+
+| Where you chat | Sculta on its own | With Plinth | How it connects |
+|---|---|---|---|
+| **Claude on the web** | ❌ | ✅ | Token or sign-in page |
+| **Claude on iPhone, iPad and Android** | ❌ | ✅ | Add it on the web once, then it's on your phone |
+| **ChatGPT on the web** | ❌ | ✅ | Sign-in page |
+| **Cloud agents** that take a remote MCP address | ❌ | ✅ | Token or sign-in page |
+| **Claude Desktop, Claude Code, Codex, Cursor, VS Code** | ✅ | ✅ | Token or sign-in page |
+
+> **Only use a desktop or coding app on one computer?** You may not need Plinth. [Sculta runs there directly](https://github.com/wrong-nebula/sculta#connect-your-ai-agent), for free and without a server. Plinth still helps if you want to share it, or keep the work off your computer.
+
 ## ✨ Features
 
 ### 🚀 Core Features
 
+- **Works Where Local Tools Can't**: Web, phone and cloud AI apps, through one address
+- **Not Tied to One AI**: Claude, ChatGPT, Codex, Cursor, VS Code and other apps that support remote MCP
 - **One Connector for Everything**: Modeling, CAD, 3D print checks, stress analysis and sheet metal
 - **Separate Scenes**: Each connection gets its own, so people don't change each other's work
-- **Previews in the Chat**: Claude gets an image of each model, so it can see and fix its own work
+- **Previews**: The AI gets an image of each model, so it can see and fix its own work
 - **Small VM, No GPU**: An open connection uses about 20 MB of memory
 
 ### 📁 Files In and Out
@@ -59,6 +75,7 @@ Sculta's MCP servers only work on the computer they run on. This project puts th
 ### 🔐 Security
 
 - **Token Protected**: Requests without your token are refused
+- **Sign-In Page**: Apps that can't store a token, such as ChatGPT, send you to a page where you paste it once. They get their own short-lived access and never see your token
 - **Limited Access**: The services run as users without login or root rights and can write only to the work folder
 - **Isolated Builds**: Sculta is compiled by a separate user that can't read your token or files
 
@@ -68,6 +85,7 @@ Sculta's MCP servers only work on the computer they run on. This project puts th
 - **⚙️ Mechanical Parts**: Make brackets, plates and enclosures, and export STEP for CAD
 - **🔩 Engineering Checks**: Run quick stress analysis, ISO fits and bend calculations
 - **🎮 Web, Games and AR**: Export GLB models
+- **📱 On the Go**: Ask for a part from your phone, and open the file on your computer
 - **👥 Small Teams**: Share one server, each person with their own scene
 
 ## 🧩 What You Get
@@ -97,9 +115,9 @@ Plinth adds one tool of its own, `file_link`, for download links.
 
 An open connection uses about 20 MB of memory. Building Sculta is the heavy part, at about 1.6 GB, so the installer adds temporary swap on small machines.
 
-### 🪄 Let Claude Install It on Zipbox
+### 🪄 Let Your AI Install It on Zipbox
 
-The easiest way to get started. Claude creates the VM, installs Plinth and sets up the HTTPS address for you.
+The easiest way to get started. Your AI creates the VM, installs Plinth and sets up the HTTPS address for you. The steps below use Claude. Any app connected to Zipbox's remote MCP address can use the same prompt.
 
 1.  **Create a [Zipbox](https://zipbox.ai/r/idham-z6d8) account**: new to Zipbox? [Sign up with our invite link](https://zipbox.ai/r/idham-z6d8) to get free credits.
 
@@ -124,10 +142,10 @@ The easiest way to get started. Claude creates the VM, installs Plinth and sets 
     5. Follow its output until it ends. It compiles Sculta, so expect 10 minutes or more with quiet stretches. Don't start it twice. If it fails, show me the error and stop.
     6. Check that PREVIEW_URL/health answers {"ok":true}, that PREVIEW_URL/mcp answers 401 without a token, and that the services plinth-mcp and plinth-gateway are active.
     7. Don't print or read the token in this chat. Tell me to open the box's terminal in the Zipbox dashboard and run: cat /etc/plinth/token
-    8. Finish with the connector URL (PREVIEW_URL/mcp) and these steps: in Claude, go to Connectors > Add > Add custom connector, enter the URL, choose API key, and paste the token.
+    8. Finish with the connector URL (PREVIEW_URL/mcp) and point me to the "Connect Your AI App" section of https://github.com/idhamsy/plinth, which has the steps for Claude, ChatGPT and other apps.
     ```
 
-4.  **Get your token** from the box's terminal in the Zipbox dashboard, then [connect Claude](#-connect-claude).
+4.  **Get your token** from the box's terminal in the Zipbox dashboard, then [connect your AI app](#-connect-your-ai-app).
 
 > **Note**: A running box costs money until you pause or delete it, and pausing takes the connector offline. Want weekly updates? Add `--auto-update` to the install command in the prompt.
 
@@ -164,17 +182,78 @@ On my Zipbox box "plinth", run `sculta_before=$(cat /opt/plinth/current/VERSION)
     sudo cat /etc/plinth/token
     ```
 
-### 🤖 Connect Claude
+### 🤖 Connect Your AI App
 
-1.  In Claude, open [Connectors](https://claude.ai/customize/connectors) and choose **Add**, then **Add custom connector**.
+Every app needs the same two things: your address with `/mcp` at the end, such as `https://sculta.example.com/mcp`, and your token.
+
+#### Claude (Web, Desktop, iPhone and Android)
+
+1.  In Claude on the web or desktop, open [Connectors](https://claude.ai/customize/connectors) and choose **Add**, then **Add custom connector**.
 2.  Enter your address with `/mcp` at the end, such as `https://sculta.example.com/mcp`.
-3.  Choose **API key**, paste the token, and send it as `Authorization` or `X-API-Key`.
+3.  Choose **API key**, paste the token, and send it as `Authorization` or `X-API-Key`. Or choose **OAuth**, and paste the token on the page that opens.
+4.  **On your phone**, open the Claude app with the same account. The connector is already there.
 
-**For Claude Code:**
+#### ChatGPT (Web)
+
+1.  Open [ChatGPT Plugins](https://chatgpt.com/plugins) on the web. Select the plus button, then **Add custom MCP server**. Your plan or workspace may limit this.
+2.  Under **Connection**, enter your address with `/mcp` at the end.
+3.  Choose **OAuth**. ChatGPT can't use the token directly, so this opens Plinth's sign-in page.
+4.  Create the plugin and install it. Paste your token on the sign-in page when it opens.
+5.  In a chat, type `@` and pick the plugin.
+
+#### Claude Code
 
 ```bash
 claude mcp add --transport http sculta https://sculta.example.com/mcp --header "Authorization: Bearer YOUR_TOKEN"
 ```
+
+#### Codex
+
+Put the token in an environment variable named `PLINTH_TOKEN`, then add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.sculta]
+url = "https://sculta.example.com/mcp"
+bearer_token_env_var = "PLINTH_TOKEN"
+```
+
+#### Cursor
+
+Add this to `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "sculta": {
+      "url": "https://sculta.example.com/mcp",
+      "headers": { "Authorization": "Bearer YOUR_TOKEN" }
+    }
+  }
+}
+```
+
+#### VS Code
+
+Run **MCP: Open User Configuration** and add:
+
+```json
+{
+  "servers": {
+    "sculta": {
+      "type": "http",
+      "url": "https://sculta.example.com/mcp",
+      "headers": { "Authorization": "Bearer YOUR_TOKEN" }
+    }
+  }
+}
+```
+
+#### Any Other App
+
+It works if the app supports **remote MCP over Streamable HTTP** and can do one of these:
+
+-   Send a header: `Authorization: Bearer YOUR_TOKEN` or `X-API-Key: YOUR_TOKEN`
+-   Sign in with **OAuth**. Apps register themselves, so leave client ID and secret empty
 
 That's it! Now ask:
 
@@ -226,14 +305,14 @@ sudo plinth-update v0.6.0   # a specific version, also to go back
 ## 🛠️ How It Works
 
 ```
-Claude ── HTTPS ──> your proxy ──> gateway.mjs ──> supergateway ──> merge.mjs ──> Sculta's MCP servers
-                                   token, files    one process      one tool
-                                                   per session      list
+Your AI app ─ HTTPS ─> your proxy ──> gateway.mjs ──> supergateway ──> merge.mjs ──> Sculta's MCP servers
+                                      token, sign-in, one process      one tool
+                                      files           per session      list
 ```
 
 -   **[Sculta](https://github.com/wrong-nebula/sculta)**: The 3D modeling engine and its MCP servers
 -   **[supergateway](https://www.npmjs.com/package/supergateway)**: Turns local MCP servers into remote ones, one process per session
--   **Node.js**: Runs the token gateway and the merged tool list
+-   **Node.js**: Runs the gateway, the sign-in page and the merged tool list
 -   **systemd**: Starts everything on boot and keeps it contained
 -   **Blender** (optional): `.blend` and `.fbx` export
 
@@ -246,6 +325,8 @@ To change the token, delete it and run the installer again:
 ```bash
 sudo rm /etc/plinth/token && sudo ./install.sh
 ```
+
+This also signs out every app that used the sign-in page. Until then, an app stays connected for up to 90 days without use.
 
 > **Note**: Anyone with the token can use your server and its files. Don't post it in chats or commit it to a repo.
 
