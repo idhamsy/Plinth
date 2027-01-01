@@ -62,7 +62,7 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 
 - **Download Links**: Get a link to any exported file. It expires after 1 hour
 - **Uploads**: Bring your own STEP or mesh files, up to 100 MB
-- **Many Formats**: GLB, STEP, STL, 3MF, OBJ, SVG, PNG and more, plus `.blend` with Blender
+- **Many Formats**: GLB, STEP, STL, 3MF, OBJ, SVG, PNG and more. `.blend` and `.fbx` need Blender, which is optional
 
 ### 🔄 Safe Updates
 
@@ -135,14 +135,15 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
     Deploy Plinth (https://github.com/idhamsy/plinth) on a new Zipbox box, using the Zipbox tools. Plinth runs Sculta's 3D modeling tools as a remote MCP server.
 
     1. Check my existing boxes first. Don't change, resize or delete any of them.
-    2. Create a new public box named "plinth" with tier "xs" (1 CPU, 2 GB). If I already have a box with that name, ask me for another name. Tell me the hourly price it reports.
-    3. Create a preview link for port 8090 with the label "mcp". Keep the URL it returns. It won't answer until the install is done.
-    4. Start this as a background command, with the URL from step 3 in place of PREVIEW_URL:
+    2. Ask me one question before you start: "Do you want to export Blender files (.blend) or FBX? That needs Blender, which adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. If you're not sure, say no. You can add it later." Wait for my answer. If I say yes, add --with-blender to the install command in step 5.
+    3. Create a new public box named "plinth" with tier "xs" (1 CPU, 2 GB). If I already have a box with that name, ask me for another name. Tell me the hourly price it reports.
+    4. Create a preview link for port 8090 with the label "mcp". Keep the URL it returns. It won't answer until the install is done.
+    5. Start this as a background command, with the URL from step 4 in place of PREVIEW_URL:
        apt-get update && apt-get install -y git && git clone https://github.com/idhamsy/plinth /opt/plinth-src && cd /opt/plinth-src && ./install.sh --url PREVIEW_URL
-    5. Follow its output until it ends. It compiles Sculta, so expect 10 minutes or more with quiet stretches. Don't start it twice. If it fails, show me the error and stop.
-    6. Check that PREVIEW_URL/health answers {"ok":true}, that PREVIEW_URL/mcp answers 401 without a token, and that the services plinth-mcp and plinth-gateway are active.
-    7. Don't print or read the token in this chat. Tell me to open the box's terminal in the Zipbox dashboard and run: cat /etc/plinth/token
-    8. Finish with the connector URL (PREVIEW_URL/mcp) and point me to the "Connect Your AI App" section of https://github.com/idhamsy/plinth, which has the steps for Claude, ChatGPT and other apps.
+    6. Follow its output until it ends. It compiles Sculta, so expect 10 minutes or more with quiet stretches. Don't start it twice. If it fails, show me the error and stop.
+    7. Check that PREVIEW_URL/health answers {"ok":true}, that PREVIEW_URL/mcp answers 401 without a token, and that the services plinth-mcp and plinth-gateway are active.
+    8. Don't print or read the token in this chat. Tell me to open the box's terminal in the Zipbox dashboard and run: cat /etc/plinth/token
+    9. Finish with the connector URL (PREVIEW_URL/mcp) and point me to the "Connect Your AI App" section of https://github.com/idhamsy/plinth, which has the steps for Claude, ChatGPT and other apps.
     ```
 
 4.  **Get your token** from the box's terminal in the Zipbox dashboard, then [connect your AI app](#-connect-your-ai-app).
@@ -157,15 +158,30 @@ On my Zipbox box "plinth", run `sculta_before=$(cat /opt/plinth/current/VERSION)
 
 ### 📦 Install It Yourself
 
-1.  **Run the installer** with the address you'll use:
+1.  **Download Plinth**:
 
     ```bash
     git clone https://github.com/idhamsy/plinth
     cd plinth
+    ```
+
+2.  **Decide if you need Blender.** It's only for exporting `.blend` and `.fbx` files, and adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. Not sure? Skip it. You can add it later by running the installer again with `--with-blender`.
+
+3.  **Run the installer** with the address you'll use.
+
+    Without Blender (recommended):
+
+    ```bash
     sudo ./install.sh --url https://sculta.example.com
     ```
 
-2.  **Forward HTTPS** to port 8090 on the VM itself:
+    Or with Blender:
+
+    ```bash
+    sudo ./install.sh --url https://sculta.example.com --with-blender
+    ```
+
+4.  **Forward HTTPS** to port 8090 on the VM itself:
 
     -   **On [Zipbox](https://zipbox.ai)**: create a preview of port 8090 with the label `mcp`. For a box called `my-box`, the address to pass to `--url` is `https://mcp--my-box.zbox.sh`.
     -   **On any other VM**: point a domain at it and use a proxy such as [Caddy](https://caddyserver.com), which gets the certificate for you. This is the whole Caddyfile:
@@ -176,7 +192,7 @@ On my Zipbox box "plinth", run `sculta_before=$(cat /opt/plinth/current/VERSION)
         }
         ```
 
-3.  **Show your token**, and treat it like a password:
+5.  **Show your token**, and treat it like a password:
 
     ```bash
     sudo cat /etc/plinth/token
@@ -196,7 +212,7 @@ Every app needs the same two things: your address with `/mcp` at the end, such a
 #### ChatGPT (Web)
 
 1.  Open [ChatGPT Plugins](https://chatgpt.com/plugins) on the web. Select the plus button, then **Add custom MCP server**. Your plan or workspace may limit this.
-2.  Under **Connection**, enter your address with `/mcp` at the end.
+2.  Under **Connection**, enter your address with `/mcp` at the end. If ChatGPT says it "couldn't discover OAuth settings", check this ending first.
 3.  Choose **OAuth**. ChatGPT can't use the token directly, so this opens Plinth's sign-in page.
 4.  Create the plugin and install it. Paste your token on the sign-in page when it opens.
 5.  In a chat, type `@` and pick the plugin.
@@ -274,10 +290,10 @@ curl -T part.step -H "X-API-Key: YOUR_TOKEN" https://sculta.example.com/files/pa
 | `--url URL` | The public address, without `/mcp`. Needed the first time |
 | `--ref main` | Follows Sculta's newest code instead of its releases. Also takes a version, such as `v0.6.0` |
 | `--auto-update` | Checks for updates weekly. `--no-auto-update` turns that off |
-| `--no-blender` | Skips Blender, so no `.blend` or `.fbx` export |
+| `--with-blender` | Also installs Blender, about 1 GB. Only needed for `.blend` and `.fbx` export |
 | `--port PORT` | Changes the local port from 8090 |
 
-To change a setting later, run the installer again.
+To change a setting later, or to add Blender, run the installer again.
 
 ## 🔄 Updating
 
@@ -299,7 +315,7 @@ sudo plinth-update v0.6.0   # a specific version, also to go back
 -   **A download link works for anyone who has it** until it expires.
 -   **Very detailed models are hard on STEP.** A million faces made a 1.4 GB file and needed all the memory of a 2 GB machine. Use GLB, STL or 3MF for those.
 -   **Sculta limits imports** to 200,000 triangles per mesh, whatever the size of your VM.
--   **FBX** isn't available through MCP. On the VM, run `sculta convert part.glb -o part.fbx` (needs Blender).
+-   **FBX** isn't available through MCP. On the VM, install with `--with-blender`, then run `sculta convert part.glb -o part.fbx`.
 -   **`sheet_fold`** ignores its `out` option in Sculta 0.6.0, so it saves no file.
 
 ## 🛠️ How It Works

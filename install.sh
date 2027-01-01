@@ -9,13 +9,13 @@ Usage: sudo ./install.sh --url https://your-address [options]
   --port PORT      local port your HTTPS proxy forwards to (default 8090)
   --auto-update    check for a new Sculta version every week
   --no-auto-update turn that off
-  --no-blender     skip Blender (no .blend or .fbx export)
+  --with-blender   also install Blender, about 1 GB, for .blend and .fbx export
 U
 }
-URL='' REF='' PORT='' AUTO='' BLENDER=1
+URL='' REF='' PORT='' AUTO='' BLENDER=0
 while [ $# -gt 0 ]; do case $1 in
   --url) URL=${2:?}; shift 2;; --ref) REF=${2:?}; shift 2;; --port) PORT=${2:?}; shift 2;;
-  --auto-update) AUTO=1; shift;; --no-auto-update) AUTO=0; shift;; --no-blender) BLENDER=0; shift;;
+  --auto-update) AUTO=1; shift;; --no-auto-update) AUTO=0; shift;; --with-blender) BLENDER=1; shift;; --no-blender) BLENDER=0; shift;;
   -h|--help) usage; exit 0;; *) echo "Unknown option: $1" >&2; usage >&2; exit 2;; esac; done
 [ "$(id -u)" = 0 ] || { echo "Run this as root." >&2; exit 1; }
 command -v apt-get >/dev/null && [ -d /run/systemd/system ] || { echo "This needs Debian or Ubuntu with systemd." >&2; exit 1; }

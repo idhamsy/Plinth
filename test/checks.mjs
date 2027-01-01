@@ -15,6 +15,8 @@ export async function checks(client) {
   r = await call("export", { path: "/etc/escape.glb" }); ok("no export outside the work folder", r.bad, r.text);
   r = await call("file_link", { path: "t_plate.glb" }); ok("download link", !r.bad && /\/dl\/\d+\/[0-9a-f]{64}\/t_plate\.glb$/.test(r.text), r.text);
   r = await call("file_link", { path: "../../etc/passwd" }); ok("no link outside the work folder", r.bad, r.text);
+  r = await call("export", { path: "t_plate.blend" });
+  if (/Blender executable not found/i.test(r.text)) console.log(" skip  .blend export (Blender isn't installed)"); else ok(".blend export", !r.bad, r.text);
   // These servers are optional: a Sculta version may not have them.
   const has = async (name, args, good) => { if (!names.includes(name)) return console.log(` skip  ${name}`); const x = await call(name, args); ok(name, good(x), x.text); };
   await has("cad_inspect_step", { input: "t_plate.step" }, x => !x.bad);
