@@ -33,9 +33,13 @@ REF=${REF:-latest}; PORT=${PORT:-8090}; URL=${URL%/}; URL=${URL%/mcp}
 
 echo "==> Installing system packages"
 export DEBIAN_FRONTEND=noninteractive
+# Keep settings files that are already there. Otherwise apt stops to ask, and fails when nobody can answer (Zipbox has one of these).
+KEEP=(--force-confdef --force-confold)
+dpkg "${KEEP[@]}" --configure -a >/dev/null
+install_pkgs() { apt-get install -y -qq --no-install-recommends "${KEEP[@]/#/-oDpkg::Options::=}" "$@" >/dev/null; }
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends build-essential ca-certificates curl git openssl util-linux xz-utils >/dev/null
-[ $BLENDER = 0 ] || apt-get install -y -qq --no-install-recommends blender python3-numpy >/dev/null
+install_pkgs build-essential ca-certificates curl git openssl util-linux xz-utils
+[ $BLENDER = 0 ] || install_pkgs blender python3-numpy
 
 mkdir -p $ROOT/releases $ETC $WORK
 NODE=$(command -v node || true)
@@ -75,7 +79,11 @@ systemctl restart plinth-mcp plinth-gateway
 [ "$AUTO" != 1 ] || systemctl enable --now --quiet plinth-update.timer
 [ "$AUTO" != 0 ] || systemctl disable --now --quiet plinth-update.timer
 for _ in $(seq 30); do curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && break; sleep 1; done
-curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null || { echo "The gateway did not start: journalctl -u plinth-gateway" >&2; exit 1; }
+# A reply alone isn't enough: something else may already be using the port.
+sleep 2
+if ! curl -fsS "http://127.0.0.1:$PORT/health" >/dev/null || ! systemctl is-active --quiet plinth-mcp plinth-gateway; then
+  echo "Plinth did not start. Is something else using port $PORT or 9201? Look at: journalctl -u plinth-gateway -u plinth-mcp" >&2; exit 1
+fi
 cat <<D
 
 Ready.
