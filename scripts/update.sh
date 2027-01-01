@@ -24,12 +24,13 @@ fi
 B=$ROOT/build; export RUSTUP_HOME=$B/rustup CARGO_HOME=$B/cargo
 # Sculta's code is not trusted here. It's built, and later tested, in throwaway systemd sandboxes: separate users that
 # can't see the token or your files, no access to this terminal, and nothing left running afterwards.
-sandbox() { systemd-run --quiet --wait --pipe --collect -p Restart=no -p InaccessiblePaths="-/etc/plinth -/srv/plinth" "$@" </dev/null; }
+# (The fixed name lets plinth-sandbox.service.d apply. Programs start through env, which looks in the sandbox's own PATH.)
+sandbox() { systemd-run --unit=plinth-sandbox --quiet --wait --pipe --collect -p Restart=no -p InaccessiblePaths="-/etc/plinth -/srv/plinth" "$@" </dev/null; }
 as_build() {
   sandbox -p User=plinth-build -p WorkingDirectory=$B -p ReadWritePaths=$B -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p ProtectSystem=strict \
     -p ProtectHome=yes -p PrivateTmp=yes -p PrivateDevices=yes -p ProtectProc=invisible -p RestrictSUIDSGID=yes -p Nice=5 \
     --setenv=HOME=$B --setenv=RUSTUP_HOME=$RUSTUP_HOME --setenv=CARGO_HOME=$CARGO_HOME --setenv=PATH="$CARGO_HOME/bin:/usr/bin:/bin" --setenv=LANG=C.UTF-8 \
-    ${HTTPS_PROXY:+--setenv=HTTPS_PROXY="$HTTPS_PROXY"} ${SSL_CERT_FILE:+--setenv=SSL_CERT_FILE="$SSL_CERT_FILE"} "$@"
+    ${HTTPS_PROXY:+--setenv=HTTPS_PROXY="$HTTPS_PROXY"} ${SSL_CERT_FILE:+--setenv=SSL_CERT_FILE="$SSL_CERT_FILE"} /usr/bin/env "$@"
 }
 trap cleanup EXIT; rm -rf $B $ROOT/build.swap
 install -d -o plinth-build -g plinth-build -m 700 $B
@@ -41,8 +42,8 @@ if [ "$CUR" = "$DEST" ] && [ $FORCE = 0 ]; then echo "Sculta $REF is already ins
 
 if [ ! -x $DEST/sculta-mcp ] || [ $FORCE = 1 ]; then
   echo "==> Building Sculta $REF (${SHA:0:7}). This takes a few minutes"
-  as_build bash -c 'curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none >/dev/null 2>&1'
-  as_build rustup toolchain install stable --profile minimal --no-self-update >/dev/null 2>&1
+  if ! OUT=$(as_build bash -c 'curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none' 2>&1 &&
+    as_build rustup toolchain install stable --profile minimal --no-self-update 2>&1); then echo "$OUT" >&2; echo "Could not set up Rust." >&2; exit 1; fi
   PKGS=(-p sculta-cli) BINS=(sculta)
   for c in $("$NODE" -p "JSON.parse(require('fs').readFileSync('$ROOT/app/servers.json')).map(s=>s.bin).join(' ')"); do
     if [ -d "$B/src/crates/$c" ]; then PKGS+=(-p "$c"); BINS+=("$c"); else echo "    $c is not in this version; skipping it"; fi
@@ -67,7 +68,7 @@ echo "==> Testing it"
 BOX=(); while read -r line; do case $line in [A-Z]*=*) BOX+=(-p "$line");; esac; done < $ROOT/systemd/sandbox.conf
 if ! sandbox -p User=plinth-test -p RuntimeDirectory=plinth-test -p WorkingDirectory=/run/plinth-test "${BOX[@]}" \
   --setenv=PATH="$PATH" --setenv=SCULTA_BIN="${NEW:-$DEST}" --setenv=SCULTA_WORK=/run/plinth-test/work --setenv=CREDENTIALS_DIRECTORY=/run/plinth-test/creds --setenv=PUBLIC_URL=http://test \
-  bash -c 'mkdir work creds && openssl rand -hex 32 > creds/linkkey && exec "$@"' _ "$NODE" $ROOT/test/smoke.mjs; then
+  /usr/bin/env bash -c 'mkdir work creds && openssl rand -hex 32 > creds/linkkey && exec "$@"' _ "$NODE" $ROOT/test/smoke.mjs; then
   echo "Sculta $REF failed the test. ${CUR:+The installed version was left in place.}" >&2; exit 1
 fi
 if [ -n "$NEW" ]; then rm -rf "$DEST"; mv "$NEW" "$DEST"; NEW=; fi

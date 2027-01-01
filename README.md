@@ -67,17 +67,17 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 ### 🔄 Safe Updates
 
 - **Tested First**: Each new Sculta version is built and tested before it's used. If the test fails, the old version keeps running
-- **Go Back Any Time**: Switch to a specific Sculta version with one command
+- **Go Back Any Time**: Switch to an earlier Sculta version with one command, if it passes the test
 - **Automatic if You Want**: Turn on a weekly update check with one option
 - **New Tools Appear by Themselves**: Tools that Sculta adds to its existing servers need no changes here
 - **Weekly Compatibility Check**: GitHub installs the latest release and the newest code on a clean VM, to catch Sculta changes that break this setup
 
 ### 🔐 Security
 
-- **Token Protected**: Requests without your token are refused
-- **Sign-In Page**: Apps that can't store a token, such as ChatGPT, send you to a page where you paste it once. They get their own short-lived access and never see your token
-- **Limited Access**: The services run as users without login or root rights and can write only to the work folder
-- **Isolated Builds**: Sculta is compiled by a separate user that can't read your token or files
+- **Token Protected**: Only people and apps with your token can use the tools. Download links are the exception: anyone with a link can use it for 1 hour
+- **Sign-In Page**: Apps that can't store a token, such as ChatGPT, send you to a page where you paste it once. They get their own access, which ends when you change the token, and never see the token itself
+- **Limited Access**: The services run without root rights or internet access, and can write only to the work folder and their own temporary files
+- **Isolated Updates**: New Sculta versions are built and tested in throwaway sandboxes that can't see your token or files
 
 ## 🎯 Built for Every Need
 
@@ -104,7 +104,9 @@ Plinth adds one tool of its own, `file_link`, for download links.
 
 ### Prerequisites
 
-- Debian or Ubuntu with systemd, and root access. 64-bit Intel, AMD or ARM
+- Debian or Ubuntu with systemd, and root access. Tested on Debian 13 and Ubuntu 24.04
+- A 64-bit Intel or AMD processor. ARM should work too, but isn't tested yet
+- A VM you don't share with people you don't trust
 - An HTTPS address that reaches the VM
 - No GPU
 
@@ -153,7 +155,7 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
 **To update later**, paste this:
 
 ```text
-On my Zipbox box "plinth", run `sculta_before=$(cat /opt/plinth/current/VERSION); plinth-update; echo "was $sculta_before, now $(cat /opt/plinth/current/VERSION)"` as a background command and follow it until it ends. It can take 10 minutes or more, and it clears open Sculta scenes. Then tell me the old and new Sculta versions. If it fails, show me the error and check that plinth-mcp is still active.
+On my Zipbox box "plinth", run `old=$(cat /opt/plinth/current/VERSION); plinth-update; echo "was $old, now $(cat /opt/plinth/current/VERSION)"` as a background command and follow it until it ends. It can take 10 minutes or more, and it clears open Sculta scenes. Then tell me the old and new Sculta versions. If it fails, show me the error and check that plinth-mcp is still active.
 ```
 
 ### 📦 Install It Yourself
@@ -317,8 +319,8 @@ sudo plinth-update v0.6.0   # a specific version, also to go back
 -   **Everyone with the token shares that folder.** Use one install per person or team you don't want to share files with.
 -   **A download link works for anyone who has it** until it expires.
 -   **Very detailed models are hard on STEP.** A million faces made a 1.4 GB file and needed all the memory of a 2 GB machine. Use GLB, STL or 3MF for those.
--   **Sculta limits imports** to 200,000 triangles per mesh, whatever the size of your VM.
--   **FBX** isn't available through MCP. On the VM, install with `--with-blender`, then run `sculta convert part.glb -o part.fbx`.
+-   **Sculta limits imports** to 200,000 triangles and 32 MB per mesh, whatever the size of your VM.
+-   **FBX** isn't available through MCP. On the VM, install with `--with-blender`, then run `cd /srv/plinth/work && runuser -u plinth -- sculta convert part.glb -o part.fbx` as root.
 -   **`sheet_fold`** ignores its `out` option in Sculta 0.6.0, so it saves no file.
 
 ## 🛠️ How It Works
@@ -336,7 +338,11 @@ Your AI app ─ HTTPS ─> your proxy ──> gateway.mjs ───────�
 
 ## 🔐 Security
 
-The services run as users without login or root rights and can write only to the work folder. Sculta is compiled by a separate user that can't read your token or files.
+-   **From the internet**, people can reach only the sign-in page and working download links without your token.
+-   **The AI can use only the work folder.** The tools refuse every other path.
+-   **The services have no root rights and no internet access.** They can write only to the work folder and their own temporary files.
+-   **New Sculta versions are built and tested in throwaway sandboxes** that can't see your token or files. Once a version is installed, it can read and change the files in the work folder, because that's its job. Automatic updates mean trusting new Sculta releases without checking them yourself.
+-   **An app that signed in stays connected** until it goes unused for 90 days or you change the token. You can't sign out just one app.
 
 To change the token, delete it and run the installer again:
 
@@ -344,7 +350,7 @@ To change the token, delete it and run the installer again:
 sudo rm /etc/plinth/token && sudo ./install.sh
 ```
 
-This also signs out every app that used the sign-in page. Until then, an app stays connected for up to 90 days without use.
+This also signs out every app that used the sign-in page.
 
 > **Note**: Anyone with the token can use your server and its files. Don't post it in chats or commit it to a repo.
 
