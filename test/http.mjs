@@ -11,6 +11,8 @@ const a = await connect(), b = await connect(), t = await checks(a);
 const status = async (path, init) => (await fetch(url + path, init)).status;
 t.ok("no token is refused", await status("/mcp", { method: "POST", body: "{}" }) === 401);
 t.ok("wrong token is refused", await status("/mcp", { method: "POST", body: "{}", headers: { "X-API-Key": "wrong" } }) === 401);
+const visit = accept => fetch(`${url}/mcp`, { headers: { accept } }), person = await visit("text/html,*/*;q=0.8"), robot = await visit("application/json, text/event-stream"), page = await person.text();
+t.ok("a browser gets a page, an app gets JSON", person.status === 401 && /^text\/html/.test(person.headers.get("content-type")) && page.includes("/mcp</code>") && person.headers.has("www-authenticate") && robot.status === 401 && (await robot.json()).error === "unauthorized" && robot.headers.has("www-authenticate"), page);
 t.ok("upload without a token is refused", await status("/files/t_up.stl", { method: "PUT", body: "x" }) === 401);
 const other = await t.call("inspect", {}, b); t.ok("sessions are separate", !/\bpa:/.test(other.text), other.text);
 // ChatGPT opens a new session for every call and sends a chat id instead

@@ -66,6 +66,8 @@ const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const html = (res, code, body, extra = {}) => { res.writeHead(code, { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-robots-tag": "noindex", "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", ...extra }); res.end(body); };
 const sorry = (res, code, title, t, extra) => html(res, code, `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/viewer/viewer.css"><header><h1>${title}</h1><p>${t}</p></header>`, extra);
 
+const WELCOME = `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plinth is running</title><link rel="stylesheet" href="/viewer/viewer.css"><body class="note"><header><h1>Plinth is running</h1><p>This address is for AI apps, so there's nothing to open here. Add it to your app as a connector or remote MCP server:</p><p><code class="address">${esc(`${PUBLIC_URL}/mcp`)}</code></p><p>Your app then asks you to sign in with your Plinth token. <a href="https://github.com/idhamsy/plinth#-connect-your-ai-app">See the steps for Claude, ChatGPT and other apps</a></p></header>`;
+
 // The in-chat view runs on the AI app's own address, so it may read these. They hold nothing without a signed link.
 const SHARED = { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" };
 
@@ -118,6 +120,8 @@ async function route(req, res) {
   if (await oauth.handle(req, res, path, query)) return;
   const key = req.headers["x-api-key"] ?? (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
   const owner = same(key, TOKEN), app = !owner && path === "/mcp" ? oauth.open(key) : null;
+  // Someone opened the address in a browser. Apps don't ask for a web page, so they still get the plain answer.
+  if (!owner && !app && req.method === "GET" && ["/", "/mcp"].includes(path) && /\btext\/html\b/.test(req.headers.accept ?? "")) return html(res, 401, WELCOME, { "www-authenticate": oauth.challenge, vary: "accept" });
   if (!owner && !app) return reply(res, 401, { error: "unauthorized" }, { "www-authenticate": oauth.challenge });
   if (path === "/mcp") return proxy(req, res, app ? app.g : "token");
   if (path.startsWith("/files/") && req.method === "PUT") return upload(req, res, path);
