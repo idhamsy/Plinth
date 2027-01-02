@@ -56,6 +56,7 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 - **One Connector for Everything**: Modeling, CAD, 3D print checks, stress analysis and sheet metal
 - **Separate Scenes**: Each chat gets its own, so people don't change each other's work, and you can keep refining a model in the same chat
 - **Saved Projects**: Save a model by name, then reopen it in any later chat or app and keep changing it
+- **Interactive 3D**: See the model in 3D right in the chat where the app supports it, or open it from a link on any phone or computer. Rotate it, check its size, and view it in your room
 - **Previews**: The AI gets an image of each model, so it can see and fix its own work
 - **Small VM, No GPU**: 40 chats with small models used under 100 MB of memory in our test
 
@@ -76,7 +77,7 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 
 ### 🔐 Security
 
-- **Token Protected**: Only people and apps with your token can use the tools. Download links are the exception: anyone with a link can use it for 1 hour
+- **Token Protected**: Only people and apps with your token can use the tools. Links are the exception: anyone with a download link can use it for 1 hour, and with a 3D link for 24 hours
 - **Sign-In Page**: Apps that can't store a token, such as ChatGPT, send you to a page where you paste it once. They get their own access, which ends when you change the token, and never see the token itself
 - **Limited Access**: The services run without root rights or internet access, and can write only to the work folder and their own temporary files
 - **Isolated Updates**: New Sculta versions are built and tested in throwaway sandboxes that can't see your token or files
@@ -105,6 +106,7 @@ Plinth adds its own tools on top:
 | Plinth tool | What it does |
 |---|---|
 | `save_project`, `list_projects`, `open_project` | Save a model and continue it in another chat |
+| `show_3d` | Show the model in 3D, in the chat or from a link |
 | `list_files`, `file_link` | Find files and get download links |
 | `trash` | Move a file or project to the trash, or bring it back |
 
@@ -288,6 +290,17 @@ That's it! Now ask:
 
 > *"Use Sculta to make an 80 × 50 × 6 mm plate with four 5.5 mm corner holes. Show me a preview and give me the STEP file."*
 
+### 👀 See It in 3D
+
+> *"Show me the bracket in 3D."*
+
+-   **In the chat**, if your app supports [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps). Claude and ChatGPT both say they do.
+-   **From a link**, in any browser, also on a phone. Nothing to install. The link works for 24 hours, and anyone who has it can see that model.
+-   **In your room (AR)**, from the link, on iPhone, iPad and Android phones that support it. The model appears at its real size.
+-   **To keep**: download GLB, STL, 3MF, STEP or USDZ from the same page. STEP is left out for very detailed models.
+
+The view is a snapshot. After changing the model, ask to see it again.
+
 ### 💾 Save a Project and Continue Later
 
 An exported file is like a printed photo: you can use it, but the steps that made it are gone. A saved project keeps those steps, so the model stays easy to change.
@@ -361,7 +374,7 @@ Your AI app ─ HTTPS ─> your proxy ──> gateway.mjs ───────�
 
 ## 🔐 Security
 
--   **From the internet**, people can reach only the sign-in page and working download links without your token.
+-   **From the internet**, people can reach only the sign-in page, and working download and 3D links, without your token.
 -   **The AI can use only the work folder.** The tools refuse every other path.
 -   **The services have no root rights and no internet access.** They can write only to the work folder and their own temporary files.
 -   **New Sculta versions are built and tested in throwaway sandboxes** that can't see your token or files. Once a version is installed, it can read and change the files in the work folder, because that's its job. Automatic updates mean trusting new Sculta releases without checking them yourself.
@@ -410,8 +423,9 @@ If you find Plinth useful, please consider:
 
 -   **[Sculta](https://github.com/wrong-nebula/sculta)** (MIT) does all the 3D work. Plinth is only the base it stands on.
 -   **[supergateway](https://github.com/supercorp-ai/supergateway)** (MIT) connected Sculta to the web in Plinth's first version. Plinth now uses its own bridge, [`app/mcp.mjs`](app/mcp.mjs), which keeps one scene per chat.
+-   **[three.js](https://threejs.org)** (MIT) draws the 3D view. A copy is included in [`app/viewer`](app/viewer), so the page loads nothing from other sites.
 
-Plinth runs on Node.js alone, with no other packages. The installer also downloads Rust to build Sculta, and the [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk) to test each update.
+Plinth's server runs on Node.js alone, with no other packages. The installer also downloads Rust to build Sculta, and the [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk) to test each update.
 
 ## 📄 License
 
