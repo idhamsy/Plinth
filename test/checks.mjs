@@ -45,7 +45,7 @@ export async function checks(client) {
   // Optional extras: --with-photos and --with-labels
   if (names.includes("render_photo")) {
     r = await call("render_photo", { path: "t_plate.stl", shape: "square" }); ok("photo of a file", !r.bad && r.image && r.text.includes('import("@model")'), r.text);
-    r = await Promise.all(['a = import("/etc/passwd.obj")', 'a = import("../x.obj")', "env(/etc/x.png)", 'a = import("\\x2fetc.obj")', 'a = import("x.blend")'].map(script => call("render_photo", { path: "t_plate.stl", script })).concat(call("render_photo", { path: "/etc/x.glb" }))); ok("photo scripts can't leave the work folder", r.every(x => x.bad && /can't|outside/.test(x.text)), JSON.stringify(r));
+    r = await Promise.all(['a = import("/etc/passwd.obj")', 'a = import("../x.obj")', "env(/etc/x.png)", 'a = import("\\x2fetc.obj")', 'a = import("x.blend")', 'a = import("t_plate.glb")', 'a = import("@model")\nrender(w=4096, h=4096)'].map(script => call("render_photo", { path: "t_plate.stl", script })).concat(call("render_photo", { path: "/etc/x.glb" }))); ok("photo scripts can't leave the work folder", r.every(x => x.bad && /can't|outside|only load|set the size/.test(x.text)), JSON.stringify(r));
     r = await call("render_photo", { path: "t_plate.stl", quality: "full", name: "t_photo", script: 'a = import("@model") | scale(10)\ncam = camera(fov=30) | frame(a, fill=0.7)\nrender(engine="fast", res=(200,200))' }); const file = /check="(t_photo[\w-]*\.png)"/.exec(r.text)?.[1]; let done = r;
     for (let i = 0; file && i < 40 && !/^Ready/.test(done.text); i++) { await new Promise(x => setTimeout(x, 500)); done = await call("render_photo", { check: file }); }
     ok("full photo in the background", /^Ready: http/.test(done.text), r.text + done.text);

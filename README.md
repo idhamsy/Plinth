@@ -79,7 +79,7 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 
 ### 🔐 Security
 
-- **Token Protected**: Only people and apps with your token can use the tools. Links are the exception: anyone with a download link can use it for 1 hour, and with a 3D link for up to 24 hours
+- **Token Protected**: Only people and apps with your token can use the tools. Links are the exception: anyone with a download link can use it for 1 hour, and with a 3D or photo link for up to 24 hours
 - **Sign-In Page**: Apps that can't store a token, such as ChatGPT, send you to a page where you paste it once. They get their own access, which ends when you change the token, and never see the token itself
 - **Limited Access**: The services run without root rights or internet access, and can write only to the work folder and their own temporary files
 - **Isolated Updates**: New Sculta versions are built and tested in throwaway sandboxes that can't see your token or files
@@ -151,7 +151,7 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
     Deploy Plinth (https://github.com/idhamsy/plinth) on a new Zipbox box, using the Zipbox tools. Plinth runs Sculta's 3D modeling tools as a remote MCP server.
 
     1. Check my existing boxes first. Don't change, resize or delete any of them.
-    2. Ask me two questions before you start. First: "Do you want to export Blender files (.blend) or FBX? That needs Blender, which adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. If you're not sure, say no. You can add it later." Wait for my answer. If I say yes, add --with-blender to the install command in step 5. Second: "Do you want product photos of your models, and a label maker? They're small and add a few minutes to the install." Add --with-photos and --with-labels for the ones I want.
+    2. Ask me two questions before you start. First: "Do you want to export Blender files (.blend) or FBX? That needs Blender, which adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. If you're not sure, say no. You can add it later." Second: "Do you want product photos of your models, a label maker, or both? They're small and add a few minutes to the install. You can add them later." Wait for my answers. Add --with-blender, --with-photos and --with-labels to the install command in step 5 for the ones I want.
     3. Create a new public box named "plinth" with tier "xs" (1 CPU, 2 GB). If I already have a box with that name, ask me for another name. Tell me the hourly price it reports.
     4. Create a preview link for port 8090 with the label "mcp". Keep the URL it returns. It won't answer until the install is done.
     5. Start this as a background command, with the URL from step 4 in place of PREVIEW_URL:
@@ -307,6 +307,28 @@ That's it! Now ask:
 
 The view is a snapshot. After changing the model, ask to see it again.
 
+### 📸 Make Product Photos
+
+Needs `--with-photos` when installing.
+
+> *"Make a product photo of this bottle on a green background."*
+
+-   **You get a quick preview first.** It's small and a little grainy, so you can change the background, angle or light.
+-   **Then ask for full quality** (1080 × 1350 pixels by default). It's made in the background. You get a link straight away, and that page shows the photo when it's ready.
+-   **Glass, liquids and labels are handled for you.** They need to be separate parts of the model, so use the model in your chat or a GLB file.
+-   **Good for** mockups, shops and social posts. Some fine grain can remain in clear parts.
+
+### 🏷️ Design Labels and Stickers
+
+Needs `--with-labels` when installing.
+
+> *"Make a 60 × 40 mm label that says Lavender Soap, 100 g, in purple."*
+
+-   **You get three files at real size**: PDF for a print shop, SVG for editing or vinyl, and DXF for laser cutting.
+-   **Text is fitted for you** and turned into shapes, so nobody needs the font.
+-   **The built-in font covers Latin letters**, with accents. You can upload your own `.ttf` font, but Clipen leaves out some letters in many fonts, so compare the preview with your text.
+-   **Check a test piece first**, before printing or cutting many.
+
 ### 💾 Save a Project and Continue Later
 
 An exported file is like a printed photo: you can use it, but the steps that made it are gone. A saved project keeps those steps, so the model stays easy to change.
@@ -364,9 +386,8 @@ sudo plinth-update v0.6.0   # a specific version, also to go back
 -   **A download link works for anyone who has it** until it expires.
 -   **Very detailed models are hard on STEP.** A million faces made a 1.4 GB file and needed all the memory of a 2 GB machine. Use GLB, STL or 3MF for those.
 -   **Sculta limits imports** to 200,000 triangles and 32 MB per mesh, whatever the size of your VM.
--   **Photos take time without a GPU.** A preview takes seconds to a minute. A full photo runs in the background, and glass can take 10 minutes on 1 CPU. One is made at a time.
+-   **Photos take time without a GPU.** On 1 CPU, a glass bottle took 12 seconds as a preview and 3 minutes in full. Detailed models take longer. Full photos are made one at a time. Files can be up to 50 MB.
 -   **Photo previews are deleted after 24 hours.** Full photos and labels stay in the work folder.
--   **Labels use one built-in font,** which covers European and Indonesian text. For other scripts, upload a `.ttf` font.
 -   **FBX** isn't available through MCP. On the VM, install with `--with-blender`, then run `cd /srv/plinth/work && runuser -u plinth -- sculta convert part.glb -o part.fbx` as root.
 -   **`sheet_fold`** ignores its `out` option in Sculta 0.6.0, so it saves no file.
 
@@ -382,13 +403,13 @@ Your AI app ─ HTTPS ─> your proxy ──> gateway.mjs ───────�
 -   **Node.js**: Runs the gateway, the sign-in page and the MCP server that keeps each chat's scene
 -   **systemd**: Starts everything on boot and keeps it contained
 -   **Blender** (optional): `.blend` and `.fbx` export
--   **Jolteon and Clipen** (optional): photos and labels, each at a fixed version listed in [`app/extras.json`](app/extras.json)
+-   **Jolteon and Clipen** (optional): photos and labels, each at a fixed version listed in [`app/extras.json`](app/extras.json). They change only when you update Plinth itself
 
 ## 🔐 Security
 
 -   **From the internet**, people can reach only the sign-in page, and working download and 3D links, without your token.
 -   **The AI can use only the work folder.** The tools refuse every other path.
--   **Jolteon and Clipen can't be limited to a folder by themselves,** so Plinth picks where they save and refuses scripts that point outside the work folder. They also run with a memory and time limit.
+-   **Jolteon and Clipen can't be limited to a folder by themselves,** so Plinth does it. It picks where they save, refuses scripts that point outside the work folder, and gives Jolteon a cleaned copy of each model. They also run with memory and time limits.
 -   **The services have no root rights and no internet access.** They can write only to the work folder and their own temporary files.
 -   **New Sculta versions are built and tested in throwaway sandboxes** that can't see your token or files. Once a version is installed, it can read and change the files in the work folder, because that's its job. Automatic updates mean trusting new Sculta releases without checking them yourself.
 -   **An app that signed in stays connected** until it goes unused for 90 days or you change the token. You can't sign out just one app.
@@ -440,7 +461,7 @@ If you find Plinth useful, please consider:
 -   **[supergateway](https://github.com/supercorp-ai/supergateway)** (MIT) connected Sculta to the web in Plinth's first version. Plinth now uses its own bridge, [`app/mcp.mjs`](app/mcp.mjs), which keeps one scene per chat.
 -   **[three.js](https://threejs.org)** (MIT) draws the 3D view. A copy is included in [`app/viewer`](app/viewer), so the page loads nothing from other sites.
 
-Plinth's server runs on Node.js alone, with no other packages. The installer also downloads Rust to build Sculta, and the [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk) to test each update.
+Plinth's server runs on Node.js alone, with no other packages. The installer also downloads Rust to build Sculta (and Jolteon and Clipen, if you choose them), and the [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk) to test each update.
 
 ## 📄 License
 

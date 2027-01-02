@@ -40,10 +40,11 @@ SHA=$(as_build git -C $B/src rev-parse HEAD)
 DEST=$ROOT/releases/$SHA CUR=$(readlink $ROOT/current 2>/dev/null || true)
 # Optional programs (--with-photos, --with-labels). Each stays at the exact version tested with this Plinth release.
 MISSING=() KEEP=()
+LIST=$("$NODE" -p "const on='${EXTRAS:-}'.split(',');JSON.parse(require('fs').readFileSync('$ROOT/app/extras.json')).filter(x=>on.includes(x.extra)).map(x=>[x.name,x.repo,x.rev,x.package,x.bin].join('\t')).join('\n')")
 while IFS=$'\t' read -r name repo rev package bin; do
   [ -n "$name" ] || continue
   KEEP+=("$ROOT/extras/$name-$rev"); [ -x "$ROOT/extras/$name-$rev/$bin" ] || MISSING+=("$name"$'\t'"$repo"$'\t'"$rev"$'\t'"$package"$'\t'"$bin")
-done < <("$NODE" -p "const on='${EXTRAS:-}'.split(',');JSON.parse(require('fs').readFileSync('$ROOT/app/extras.json')).filter(x=>on.includes(x.extra)).map(x=>[x.name,x.repo,x.rev,x.package,x.bin].join('\t')).join('\n')")
+done <<< "$LIST"
 if [ "$CUR" = "$DEST" ] && [ $FORCE = 0 ] && [ ${#MISSING[@]} = 0 ]; then echo "Sculta $REF is already installed (${SHA:0:7})."; exit 0; fi
 
 kb() { awk -v k="$1:" '$1 == k {print $2}' /proc/meminfo; }
