@@ -172,6 +172,12 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
 On my Zipbox box "plinth", run `old=$(cat /opt/plinth/current/VERSION); plinth-update; echo "was $old, now $(cat /opt/plinth/current/VERSION)"` as a background command and follow it until it ends. It can take 10 minutes or more, and it clears open Sculta scenes. Then tell me the old and new Sculta versions. If it fails, show me the error and check that plinth-mcp is still active.
 ```
 
+**To add product photos and labels later**, paste this. It also updates Plinth itself, and keeps your address, token, files and projects:
+
+```text
+On my Zipbox box "plinth", update Plinth and add product photos and labels. Run this as a background command and follow it until it ends: cd /opt/plinth-src && git pull && ./install.sh --with-photos --with-labels. It can take a few minutes, or 10 or more if Sculta also has a new version, and it clears open Sculta scenes. Don't print the token. If it fails, show me the error and stop. Then check that plinth-mcp and plinth-gateway are active, and remind me to reconnect the connector and start a new chat so the new tools show up.
+```
+
 ### 📦 Install It Yourself
 
 > **Do you need `sudo`?** On Zipbox, no: you're already the admin user, and `sudo` isn't installed. Leave it out of every command on this page. On other VMs, use it unless you log in as `root`.
@@ -183,22 +189,34 @@ On my Zipbox box "plinth", run `old=$(cat /opt/plinth/current/VERSION); plinth-u
     cd plinth
     ```
 
-2.  **Decide if you need Blender.** It's only for exporting `.blend` and `.fbx` files, and adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. Not sure? Skip it. You can add it later by running the installer again with `--with-blender`.
+2.  **Choose your extras.** All are optional, and you can add them later.
 
-    **Want product photos or labels?** Add `--with-photos`, `--with-labels` or both. They're small, and add a few minutes to the install.
+    | Extra | Add this | Size |
+    |---|---|---|
+    | Product photos of your models | `--with-photos` | Small, adds a few minutes |
+    | Labels, stickers and signs | `--with-labels` | Small, adds a few minutes |
+    | `.blend` and `.fbx` export | `--with-blender` | About 1 GB |
+
+    **Not sure about Blender?** Skip it. Everything else, including GLB, STEP, STL, 3MF and previews, works without it.
 
 3.  **Run the installer** with the address you'll use.
 
-    Without Blender (recommended):
+    Basic install:
 
     ```bash
     sudo ./install.sh --url https://sculta.example.com
     ```
 
-    Or with Blender:
+    With product photos and labels:
 
     ```bash
-    sudo ./install.sh --url https://sculta.example.com --with-blender
+    sudo ./install.sh --url https://sculta.example.com --with-photos --with-labels
+    ```
+
+    With everything:
+
+    ```bash
+    sudo ./install.sh --url https://sculta.example.com --with-photos --with-labels --with-blender
     ```
 
 4.  **Forward HTTPS** to port 8090 on the VM itself:
@@ -375,7 +393,8 @@ sudo plinth-update v0.6.0   # a specific version, also to go back
 -   **Open scenes are cleared**, because updating restarts Sculta. Exported files stay.
 -   **New tools** that Sculta adds to its existing servers appear by themselves.
 -   **New servers** need one line each in [`app/servers.json`](app/servers.json).
--   **To update Plinth itself**, run `git pull` and then `sudo ./install.sh`.
+-   **To update Plinth itself**, run `git pull` and then `sudo ./install.sh` in your Plinth folder. It remembers your address, and your photo and label choices.
+-   **To add photos or labels later**, do the same with `sudo ./install.sh --with-photos --with-labels`. Then reconnect your AI app.
 -   **New tools don't show up in your AI app?** Most apps remember the tool list. Refresh the plugin in ChatGPT, or disconnect and reconnect the connector in Claude, then start a new chat.
 
 ## 💡 Good to Know
