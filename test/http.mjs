@@ -63,4 +63,13 @@ t.ok("refresh token, code and app id aren't access", (await Promise.all([got.ref
 t.ok("app token can't upload", await status("/files/t_x.stl", { ...bearer(got.access_token), method: "PUT" }) === 401);
 const more = await (await form("/token", { grant_type: "refresh_token", refresh_token: got.refresh_token, client_id })).json(); t.ok("refresh", !!more.access_token, JSON.stringify(more));
 t.ok("refresh for another app is refused", (await form("/token", { grant_type: "refresh_token", refresh_token: got.refresh_token, client_id: (await (await signup(["https://two.example/"])).json()).client_id })).status === 400);
+// Knowing another app's chat or session id isn't enough to see or clear its model
+const raw = async (headers, name, args, meta, method = "POST") => { const r = await fetch(`${url}/mcp`, { method, headers: { ...headers, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: method === "POST" ? JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args, ...(meta ? { _meta: meta } : {}) } }) : undefined }); return method === "POST" ? (await r.json()).result.content[0].text : ""; };
+const app = { Authorization: `Bearer ${got.access_token}` }, renewed = { Authorization: `Bearer ${more.access_token}` }, mark = /\bps:/;
+for (const [kind, meta, extra] of [["chat", { "openai/session": `${chat}z` }, {}], ["Claude chat", { "com.anthropic/session": `${chat}z` }, {}], ["session", null, { "mcp-session-id": `${chat}z` }]]) {
+  await raw({ ...app, ...extra }, "eval", { code: "ps = box(1,1,1)" }, meta);
+  const seen = await raw({ ...auth, ...extra }, "inspect", {}, meta); await raw({ ...auth, ...extra }, "", {}, null, "DELETE");
+  const kept = await raw({ ...renewed, ...extra }, "inspect", {}, meta);
+  t.ok(`another app can't use this ${kind} id`, !mark.test(seen) && mark.test(kept), seen + kept);
+}
 await a.close(); await b.close(); process.exit(t.done());

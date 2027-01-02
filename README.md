@@ -373,7 +373,7 @@ curl -T part.step -H "X-API-Key: YOUR_TOKEN" https://sculta.example.com/files/pa
 
 | Option | What it does |
 |---|---|
-| `--url URL` | The public address, without `/mcp`. Needed the first time |
+| `--url URL` | The public address, without `/mcp`. Must start with `https://`. Needed the first time |
 | `--ref main` | Follows Sculta's newest code instead of its releases. Also takes a version, such as `v0.6.0` |
 | `--auto-update` | Checks for updates weekly. `--no-auto-update` turns that off |
 | `--with-blender` | Also installs Blender, about 1 GB. Only needed for `.blend` and `.fbx` export |
@@ -431,6 +431,8 @@ Your AI app ─ HTTPS ─> your proxy ──> gateway.mjs ───────�
 -   **Jolteon and Clipen can't be limited to a folder by themselves,** so Plinth does it. It picks where they save, refuses scripts that point outside the work folder, and gives Jolteon a cleaned copy of each model. They also run with memory and time limits.
 -   **The services have no root rights and no internet access.** They can write only to the work folder and their own temporary files.
 -   **New Sculta versions are built and tested in throwaway sandboxes** that can't see your token or files. Once a version is installed, it can read and change the files in the work folder, because that's its job. Automatic updates mean trusting new Sculta releases without checking them yourself.
+-   **Behind a proxy?** If `HTTPS_PROXY` is set when you install or update, the build sandbox gets that address too, because it has to download Sculta's source and Rust. If it contains a password, the code being built could read it, so use a proxy address without one.
+-   **Each signed-in app has its own open models.** Apps that connect with the token itself count as one. Saved projects and files are shared by everyone.
 -   **An app that signed in stays connected** until it goes unused for 90 days or you change the token. You can't sign out just one app.
 
 To change the token, delete it and run the installer again:

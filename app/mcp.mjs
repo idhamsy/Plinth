@@ -83,11 +83,13 @@ function sceneFor(key) {
 }
 setInterval(() => { for (const [key, s] of scenes) if (!s.busy && Date.now() - s.used > IDLE) drop(key); }, 60_000).unref();
 
+// The gateway says who is calling: the token, or one signed-in app. Ids from the app itself only count within that.
+const keyOf = (headers, kind, id) => JSON.stringify([headers["x-plinth-caller"] ?? "local", kind, id]);
 function chatKey(params, headers) {
   const meta = params?._meta ?? {};
-  for (const name of ["openai/session", "com.anthropic/session"]) if (typeof meta[name] === "string" && meta[name]) return `${name}:${meta[name]}`;
+  for (const name of ["openai/session", "com.anthropic/session"]) if (typeof meta[name] === "string" && meta[name]) return keyOf(headers, name, meta[name]);
   // Apps that send neither id still keep their scene, one per signed-in app.
-  return headers["mcp-session-id"] ? `session:${headers["mcp-session-id"]}` : `caller:${headers["x-plinth-caller"] ?? "local"}`;
+  return headers["mcp-session-id"] ? keyOf(headers, "session", headers["mcp-session-id"]) : keyOf(headers, "app", "");
 }
 
 // Resolve a path and refuse anything that lands outside the work folder, symlinks included.
@@ -190,7 +192,7 @@ http.createServer(async (req, res) => {
     if (req.url === "/health") return reply(200, { ok: true, scenes: scenes.size });
     if (req.url !== "/mcp") return reply(404, { error: "not found" });
     if (!timingSafeEqual(hash(req.headers["x-plinth-internal"] ?? ""), hash(INTERNAL))) return reply(401, { error: "use the gateway" });
-    if (req.method === "DELETE") { drop(`session:${req.headers["mcp-session-id"]}`); return res.writeHead(204).end(); }
+    if (req.method === "DELETE") { drop(keyOf(req.headers, "session", req.headers["mcp-session-id"])); return res.writeHead(204).end(); }
     if (req.method !== "POST") return reply(405, { error: "use POST" }, { allow: "POST, DELETE" });
     const parts = []; let size = 0;
     for await (const c of req) { if ((size += c.length) > MAX_BODY) return reply(413, { error: "request too large" }, { connection: "close" }); parts.push(c); }

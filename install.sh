@@ -32,6 +32,8 @@ if [ -f $ETC/config ]; then
 fi
 REF=${REF:-latest}; PORT=${PORT:-8090}; URL=${URL%/}; URL=${URL%/mcp}
 [[ $URL =~ ^https?://[A-Za-z0-9.:-]+$ ]] || { echo "Give --url, for example https://sculta.example.com" >&2; exit 2; }
+# Without HTTPS, anyone on the way could read the token. Plain HTTP is only for tests on the VM itself.
+[[ $URL =~ ^https:// || $URL =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$ ]] || { echo "Use an address that starts with https://. Over http://, others could read your token." >&2; exit 2; }
 [[ $REF =~ ^[A-Za-z0-9._/-]+$ && $REF != -* ]] || { echo "Bad --ref" >&2; exit 2; }
 [[ $PORT =~ ^[0-9]+$ ]] || { echo "Bad --port" >&2; exit 2; }
 
