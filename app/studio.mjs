@@ -114,6 +114,7 @@ function openGlb(bytes) {
   const json = JSON.parse(chunks[0][1], (k, v) => k === "extras" ? undefined : k === "uri" && !(typeof v === "string" && v.startsWith("data:")) ? bad("it needs other files. Export it as one self-contained file") : v), data = chunks[1]?.[1];
   if (!json || typeof json !== "object" || (json.nodes?.length ?? 0) > MAX_PARTS || (json.meshes?.length ?? 0) > MAX_PARTS) bad("it has too many parts");
   const nodes = json.nodes ?? [], still = nodes.every(n => !n.matrix && !n.rotation && !n.translation && !n.scale);
+  if (nodes.reduce((n, x) => n + (json.meshes?.[x.mesh]?.primitives?.length ?? 0), 0) > MAX_PARTS * 4) bad("it has too many parts");
   const parts = nodes.flatMap(n => {
     const mesh = json.meshes?.[n.mesh]; if (!mesh) return [];
     const boxes = mesh.primitives.map(p => json.accessors?.[p.attributes.POSITION]).filter(a => a?.min && a?.max), m = json.materials?.[mesh.primitives[0].material] ?? {};
@@ -180,7 +181,9 @@ export function createStudio({ work, confine, link, newModeler, openFile, inTurn
   // A free file name in the work folder. Nothing that exists is ever overwritten.
   const taken = new Set();
   function freeName(name, other, ends) {
-    const base = (name === undefined ? other : String(name)).normalize("NFKC").toLowerCase().replace(/\.(png|svg|pdf|dxf)$/, "").replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, ""), short = [...base].slice(0, 60).join("") || other;
+    // Both the name asked for and the one used instead come from outside, so both are cleaned.
+    const tidy = s => [...String(s).normalize("NFKC").toLowerCase().replace(/\.(png|svg|pdf|dxf)$/, "").replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "")].slice(0, 60).join("");
+    const short = tidy(name ?? other) || tidy(other) || "file";
     for (let i = 1; ; i++) { const n = i === 1 ? short : `${short}-${i}`; if (ends.every(e => !taken.has(n + e) && !statSync(join(work, n + e), { throwIfNoEntry: false }))) { ends.forEach(e => taken.add(n + e)); return n; } }
   }
 
