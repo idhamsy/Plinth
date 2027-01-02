@@ -10,6 +10,7 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { History, TOOLS, createProjects } from "./projects.mjs";
+import { createPreviews, createView } from "./previews.mjs";
 
 const { SCULTA_BIN, SCULTA_WORK, PUBLIC_URL, CREDENTIALS_DIRECTORY, MCP_PORT = "9201" } = process.env;
 const BIN = realpathSync(SCULTA_BIN), WORK = realpathSync(SCULTA_WORK);
@@ -100,8 +101,11 @@ function confine(p) {
 }
 
 const LINK = { name: "file_link", description: "Get a download link, valid for 1 hour, for a file exported to the server's work folder. Use after eval/export so the user can download the model.", inputSchema: { type: "object", properties: { path: { type: "string", description: "Path as passed to eval.out or export.path, e.g. part.glb" } }, required: ["path"] }, annotations: { readOnlyHint: true, openWorldHint: false } };
-const OWN = [LINK, ...TOOLS], reserved = new Set(OWN.map(t => t.name));
-const projects = createProjects({ work: WORK, confine, newModeler: () => new Child(DEFS[MAIN]) });
+const sign = t => createHmac("sha256", KEY).update(t).digest("hex");
+const view = createView(PUBLIC_URL);
+const OWN = [LINK, view.tool, ...TOOLS], reserved = new Set(OWN.map(t => t.name));
+const newModeler = () => new Child(DEFS[MAIN]);
+const own = { ...createProjects({ work: WORK, confine, newModeler }), show_3d: createPreviews({ work: WORK, confine, sign, publicUrl: PUBLIC_URL, newModeler }) };
 const owner = new Map(); // public tool name -> { server, name }
 async function listTools() {
   const replies = await Promise.all(catalog.kids.map(k => k.ask("tools/list"))), all = [], found = new Map();
@@ -125,14 +129,14 @@ async function callTool(params, headers) {
       const file = confine(args.path);
       if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw Error(`no such file '${args.path}'`);
       const rel = relative(WORK, file), exp = Math.floor(Date.now() / 1000) + 3600;
-      const sig = createHmac("sha256", KEY).update(`${exp}\n${rel}`).digest("hex");
+      const sig = sign(`${exp}\n${rel}`);
       return text(`${PUBLIC_URL}/dl/${exp}/${sig}/${rel.split(sep).map(encodeURIComponent).join("/")}`);
     } catch (e) { return text(`ERR: ${e.message}`, true); }
   }
-  if (Object.hasOwn(projects, params.name)) {
-    const scene = ["save_project", "open_project"].includes(params.name) ? sceneFor(chatKey(params, headers)) : null;
+  if (Object.hasOwn(own, params.name)) {
+    const scene = ["save_project", "open_project", "show_3d"].includes(params.name) ? sceneFor(chatKey(params, headers)) : null;
     if (scene) scene.busy++;
-    try { return { result: { content: await projects[params.name](args, scene), isError: false } }; }
+    try { const content = await own[params.name](args, scene); return { result: { content: [...content], ...(content.structured ? { structuredContent: content.structured } : {}), isError: false } }; }
     catch (e) { return text(`ERR: ${e.message}`, true); }
     finally { if (scene) { scene.busy--; scene.used = Date.now(); } }
   }
@@ -159,7 +163,9 @@ async function answer(m, headers) {
   try {
     r = m.method === "tools/list" ? { result: { tools: await listTools() } }
       : m.method === "tools/call" ? await callTool(m.params ?? {}, headers)
+      : m.method === "resources/read" && view.read(m.params?.uri) ? { result: view.read(m.params.uri) }
       : await catalog.kids[0].ask(m.method, m.params ?? {}); // initialize, ping, prompts/*, resources/*
+    if (m.method === "resources/list" && r.result?.resources) r.result.resources.push(view.listing);
   } catch (e) { r = { error: { code: -32603, message: e.message } }; }
   return { jsonrpc: "2.0", id: m.id, ...(r.error ? { error: r.error } : { result: r.result }) };
 }

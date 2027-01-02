@@ -34,6 +34,11 @@ export async function checks(client) {
   r = await call("trash", { type: "file", name: "t_bin.stl", restore: true }); ok("restore a file", !r.bad && !(await call("file_link", { path: "t_bin.stl" })).bad, r.text);
   r = await Promise.all(["/etc/passwd", "../x", ".projects", ".", ".trash/x"].map(name => call("trash", { type: "file", name }))); ok("trash can't touch anything else", r.every(x => x.bad), JSON.stringify(r));
   r = await call("trash", { type: "project", name: p }); ok("trash a project", !r.bad && (await call("open_project", { name: p, replace: true })).bad, r.text);
+  r = await call("show_3d", { title: "Test" }); ok("3D preview link", !r.bad && r.image && /\/preview\/\d+\/[0-9a-f]{64}\/[0-9a-f]{24}\/\n/.test(r.text), r.text);
+  const ui = (await client.listTools()).tools.find(x => x.name === "show_3d")._meta?.ui?.resourceUri, seen = (await client.listResources()).resources.some(x => x.uri === ui), got = (await client.readResource({ uri: ui })).contents[0];
+  ok("3D view for the chat", seen && got.mimeType === "text/html;profile=mcp-app" && got._meta.ui.csp.connectDomains.length === 1 && !got.text.includes("@TITLE@"), ui);
+  r = await call("show_3d", { path: "t_plate.stl" }); ok("3D preview of a file", !r.bad && r.text.includes("t_plate"), r.text);
+  r = await Promise.all(["/etc/passwd", "../x.stl", "t_plate.step", 'a").stl'].map(path => call("show_3d", { path }))); ok("no preview of anything else", r.every(x => x.bad), JSON.stringify(r));
   // These servers are optional: a Sculta version may not have them.
   const has = async (name, args, good) => { if (!names.includes(name)) return console.log(` skip  ${name}`); const x = await call(name, args); ok(name, good(x), x.text); };
   await has("cad_inspect_step", { input: "t_plate.step" }, x => !x.bad);

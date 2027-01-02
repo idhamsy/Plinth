@@ -9,7 +9,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node --check app/mcp.mjs && node --check app/gateway.mjs && node --check app/oauth.mjs && node --check app/projects.mjs"
+    "check": "node --check app/mcp.mjs && node --check app/gateway.mjs && node --check app/oauth.mjs && node --check app/projects.mjs && node --check app/previews.mjs && node --check app/viewer/viewer.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3"

@@ -22,6 +22,12 @@ await say(chat, "save_project", { name: chat }); const reopened = await say(`${c
 t.ok("open a project in another chat and change it", /Opened/.test(reopened) && /\bpc:.*g=1/.test(then), reopened + then); await say(chat, "trash", { type: "project", name: chat });
 const link = (await t.call("file_link", { path: "t_plate.stl" })).text, path = new URL(link).pathname, file = Buffer.from(await (await fetch(url + path)).arrayBuffer());
 t.ok("download", file.length > 500, file); t.ok("changed link is refused", await status(path.replace(".stl", ".glb")) === 403);
+const shownAt = new URL((await t.call("show_3d", { title: '<b>"Plate' })).text.split("\n")[0]).pathname, pv = await fetch(url + shownAt), pageText = await pv.text();
+t.ok("preview page", pv.status === 200 && pageText.includes("&#60;b&#62;") && !pageText.includes("<b>\"") && /script-src 'self'/.test(pv.headers.get("content-security-policy")), pageText.slice(0, 200));
+const glb = await fetch(`${url}${shownAt}model.glb`), usdz = await fetch(`${url}${shownAt}model.usdz`), stl = await fetch(`${url}${shownAt}model.stl?download`);
+t.ok("preview files", Buffer.from(await glb.arrayBuffer()).subarray(0, 4).equals(Buffer.from("glTF")) && usdz.headers.get("content-type") === "model/vnd.usdz+zip" && !usdz.headers.has("content-disposition") && /attachment/.test(stl.headers.get("content-disposition")));
+t.ok("viewer files", (await fetch(`${url}/viewer/three.min.js`)).status === 200 && await status("/viewer/../gateway.mjs") === 401 && await status("/viewer/page.html") === 401);
+t.ok("changed preview link is refused", await status(shownAt.replace(/[0-9a-f]\/$/, c => `${c[0] === "0" ? "1" : "0"}/`)) === 403 && await status(shownAt.replace(/\/preview\/\d/, "/preview/9")) === 403 && await status(`${shownAt}title.txt`) === 404 && await status(`${shownAt}..%2f..%2fx`) === 404);
 t.ok("upload", await status("/files/t_up.stl", { method: "PUT", headers: auth, body: file }) === 201);
 t.ok("bad upload name is refused", await status("/files/..%2Fx", { method: "PUT", headers: auth, body: "x" }) === 400);
 const loaded = await t.call("eval", { code: 'pu = load("t_up.stl")' }); t.ok("use an uploaded file", !loaded.bad && /\bpu:/.test(loaded.text), loaded.text);

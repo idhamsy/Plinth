@@ -2,12 +2,14 @@
 // Listens on loopback only; put HTTPS in front of it.
 import http from "node:http";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { constants, createReadStream, createWriteStream, readFileSync, realpathSync } from "node:fs";
+import { constants, createReadStream, createWriteStream, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { open, rename, unlink } from "node:fs/promises";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { basename, join, resolve, sep } from "node:path";
+import { gzipSync } from "node:zlib";
 import { createOAuth } from "./oauth.mjs";
+import { FILES, signedText } from "./previews.mjs";
 
 const { CREDENTIALS_DIRECTORY: CREDS, SCULTA_WORK, PUBLIC_URL, PORT = "8090", MCP_PORT = "9201" } = process.env;
 const WORK = realpathSync(SCULTA_WORK), secret = n => readFileSync(join(CREDS, n), "utf8").trim();
@@ -23,15 +25,49 @@ async function download(req, res, path) {
   const good = same(sig, createHmac("sha256", KEY).update(`${exp}\n${rel}`).digest("hex"));
   if (!good || !(Number(exp) > Date.now() / 1000)) return reply(res, 403, { error: "link invalid or expired" });
   // Open first, then check what was actually opened, so the file can't be swapped in between.
+  await sendFile(req, res, rel);
+}
+
+async function sendFile(req, res, rel, type = "application/octet-stream", name, extra = {}) {
   const f = await open(resolve(WORK, rel), constants.O_RDONLY | constants.O_NONBLOCK);
   let file, size;
   try {
     const info = await f.stat(); size = info.size; file = realpathSync(`/proc/self/fd/${f.fd}`);
     if (!info.isFile() || !file.startsWith(WORK + sep)) throw Object.assign(Error("forbidden"), { status: 403 });
   } catch (e) { await f.close(); throw e; }
-  res.writeHead(200, { "content-type": "application/octet-stream", "content-length": size, "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(file))}`, "x-content-type-options": "nosniff", "cache-control": "private, no-store" });
+  res.writeHead(200, { "content-type": type, "content-length": size, ...(name === null ? {} : { "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name ?? basename(file))}` }), "x-content-type-options": "nosniff", "cache-control": "private, no-store", ...extra });
   if (req.method === "HEAD") { await f.close(); return res.end(); }
   await pipeline(createReadStream(null, { fd: f }), res);
+}
+
+// 3D preview pages. The viewer's own files are the same for everyone; models need a signed link.
+const VIEWER = new Map([["three.min.js", "text/javascript"], ["OrbitControls.js", "text/javascript"], ["GLTFLoader.js", "text/javascript"], ["viewer.js", "text/javascript"], ["viewer.css", "text/css"]].map(([n, type]) => [n, { type, body: gzipSync(readFileSync(new URL(`./viewer/${n}`, import.meta.url))) }]));
+const PAGE = readFileSync(new URL("./viewer/page.html", import.meta.url), "utf8");
+const LABELS = { "model.glb": ["GLB", "3D viewers, web and games"], "model.stl": ["STL", "3D printing"], "model.3mf": ["3MF", "3D printing, with colours"], "model.step": ["STEP", "CAD apps"], "model.usdz": ["USDZ", "iPhone and iPad"] };
+const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const html = (res, code, body, extra = {}) => { res.writeHead(code, { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-robots-tag": "noindex", "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", ...extra }); res.end(body); };
+const sorry = (res, code, title, t) => html(res, code, `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/viewer/viewer.css"><header><h1>${title}</h1><p>${t}</p></header>`);
+
+// The in-chat view runs on the AI app's own address, so it may read these. They hold nothing without a signed link.
+const SHARED = { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" };
+
+async function preview(req, res, path, query) {
+  const [, , exp, sig = "", id = "", file, ...more] = path.split("/"), page = !file;
+  const good = same(sig, createHmac("sha256", KEY).update(signedText(exp, id)).digest("hex")) && /^[0-9a-f]{24}$/.test(id) && !more.length;
+  if (!good) return page ? sorry(res, 403, "This link doesn't work", "Check that you copied all of it, or ask for a new one.") : reply(res, 403, { error: "link invalid" });
+  if (!(Number(exp) > Date.now() / 1000)) return page ? sorry(res, 410, "This preview has expired", "Previews last 24 hours. Ask your AI app for a new link.") : reply(res, 410, { error: "link expired" }, SHARED);
+  const dir = join(".previews", id), here = f => { try { return readFileSync(resolve(WORK, dir, f), "utf8"); } catch { return null; } };
+  const title = (here("title.txt") ?? "").slice(0, 80);
+  if (!title) return page ? sorry(res, 410, "This preview is gone", "Ask your AI app for a new link.") : reply(res, 404, { error: "not found" });
+  if (page) {
+    if (!path.endsWith("/")) { res.writeHead(308, { location: `${path}/` }); return res.end(); }
+    const have = readdirSync(resolve(WORK, dir)), list = Object.keys(LABELS).filter(f => have.includes(f)).map(f => `<li><a href="${f}?download" download><b>${LABELS[f][0]}</b><span>${LABELS[f][1]}</span></a></li>`).join("");
+    return html(res, 200, PAGE.replaceAll("@TITLE@", () => esc(title)).replace("@FILES@", () => list));
+  }
+  if (!Object.hasOwn(FILES, file)) return reply(res, 404, { error: "not found" });
+  // Phone AR viewers open the file directly, so only the download links ask the browser to save it.
+  const save = query === "download" ? `${title.replace(/[^\p{L}\p{N} ._-]+/gu, "").trim() || "model"}${file.slice(5)}` : null;
+  await sendFile(req, res, join(dir, file), FILES[file], save, SHARED);
 }
 
 async function upload(req, res, path) {
@@ -57,6 +93,11 @@ async function route(req, res) {
   const [path, query = ""] = req.url.split("?");
   if (path === "/health") return reply(res, 200, { ok: true });
   if (path.startsWith("/dl/") && ["GET", "HEAD"].includes(req.method)) return download(req, res, path);
+  if (path.startsWith("/viewer/") && VIEWER.has(path.slice(8)) && ["GET", "HEAD"].includes(req.method)) {
+    const v = VIEWER.get(path.slice(8)); res.writeHead(200, { "content-type": `${v.type}; charset=utf-8`, "content-encoding": "gzip", "content-length": v.body.length, "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff", ...SHARED });
+    return res.end(req.method === "HEAD" ? undefined : v.body);
+  }
+  if (path.startsWith("/preview/") && ["GET", "HEAD"].includes(req.method)) return preview(req, res, path, query);
   if (await oauth.handle(req, res, path, query)) return;
   const key = req.headers["x-api-key"] ?? (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
   const owner = same(key, TOKEN), app = !owner && path === "/mcp" ? oauth.open(key) : null;
