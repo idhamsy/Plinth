@@ -155,7 +155,7 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
     Deploy Plinth (https://github.com/idhamsy/plinth) on a new Zipbox box, using the Zipbox tools. Plinth runs Sculta's 3D modeling tools as a remote MCP server.
 
     1. Check my existing boxes first. Don't change, resize or delete any of them.
-    2. Ask me three questions before you start. First: "Do you want to export Blender files (.blend) or FBX? That needs Blender, which adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. If you're not sure, say no. You can add it later." Second: "Do you want any of these extras: product photos, a label maker, moving models, or nature scenes? They're small and add a few minutes to the install. You can add them later." Third: "Do you also want a secret connector address? It adds a random part, so nobody else can find the sign-in page. It hasn't been tried in every AI app yet, and you can switch it off later. If you're not sure, say no." Wait for my answers. Add --with-blender, --with-photos, --with-labels, --with-animation, --with-nature and --secret-address to the install command in step 5 for the ones I want.
+    2. Ask me three questions before you start. First: "Do you want to export Blender files (.blend) or FBX? That needs Blender, which adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. If you're not sure, say no. You can add it later." Second: "Do you want any of these extras: product photos, a label maker, moving models, or nature scenes? They're small and add a few minutes to the install. You can add them later." Third: "Do you also want a secret connector address? It adds a random part, so nobody else can find the sign-in page. It works with Claude and ChatGPT, and you can switch it off later. If you're not sure, say no." Wait for my answers. Add --with-blender, --with-photos, --with-labels, --with-animation, --with-nature and --secret-address to the install command in step 5 for the ones I want.
     3. Create a new public box with tier "xs" (1 CPU, 2 GB). Its name is part of the public address, so make it random: 10 lowercase letters and digits, starting with a letter, with no words such as plinth, sculta or mcp. Tell me the name, so I can find the box later, and the hourly price it reports.
     4. Create a preview link for port 8090 with another random label of the same kind. Keep the URL it returns. It won't answer until the install is done.
     5. Start this as a background command, with the URL from step 4 in place of PREVIEW_URL:
@@ -494,6 +494,7 @@ sudo cat /etc/plinth/address
 
 -   **Without that part there is nothing to find**: no sign-in page, no sign-in details, just "not found".
 -   **Download, 3D and photo links keep working** and don't contain the secret part.
+-   **Tested sign-in** with Claude and ChatGPT. In other apps, try it and switch it off if sign-in fails.
 -   **It is not a replacement for the token**, which you still need. It only makes your server harder to find and recognise. Someone who knows Plinth's code could still recognise it from other details.
 -   **Your domain name shows too.** Choose one that doesn't say what runs there.
 -   `--no-secret-address` goes back to the plain address.
