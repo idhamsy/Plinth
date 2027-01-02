@@ -28,13 +28,19 @@ async function download(req, res, path) {
   await sendFile(req, res, rel);
 }
 
-async function sendFile(req, res, rel, type = "application/octet-stream", name, extra = {}) {
+// Everything from the work folder goes through here: open it, check what was really opened, and only then use it.
+async function openSafely(rel) {
   const f = await open(resolve(WORK, rel), constants.O_RDONLY | constants.O_NONBLOCK);
   let file, size;
   try {
     const info = await f.stat(); size = info.size; file = realpathSync(`/proc/self/fd/${f.fd}`);
     if (!info.isFile() || !file.startsWith(WORK + sep)) throw Object.assign(Error("forbidden"), { status: 403 });
   } catch (e) { await f.close(); throw e; }
+  return { f, file, size };
+}
+
+async function sendFile(req, res, rel, type = "application/octet-stream", name, extra = {}) {
+  const { f, file, size } = await openSafely(rel);
   res.writeHead(200, { "content-type": type, "content-length": size, ...(name === null ? {} : { "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name ?? basename(file))}` }), "x-content-type-options": "nosniff", "cache-control": "private, no-store", ...extra });
   if (req.method === "HEAD") { await f.close(); return res.end(); }
   await pipeline(createReadStream(null, { fd: f }), res);
@@ -56,13 +62,13 @@ async function preview(req, res, path, query) {
   const good = same(sig, createHmac("sha256", KEY).update(signedText(exp, id)).digest("hex")) && /^[0-9a-f]{24}$/.test(id) && !more.length;
   if (!good) return page ? sorry(res, 403, "This link doesn't work", "Check that you copied all of it, or ask for a new one.") : reply(res, 403, { error: "link invalid" });
   if (!(Number(exp) > Date.now() / 1000)) return page ? sorry(res, 410, "This preview has expired", "Previews last 24 hours. Ask your AI app for a new link.") : reply(res, 410, { error: "link expired" }, SHARED);
-  const dir = join(".previews", id), here = f => { try { return readFileSync(resolve(WORK, dir, f), "utf8"); } catch { return null; } };
-  const title = (here("title.txt") ?? "").slice(0, 80);
+  const dir = join(".previews", id); let title = "";
+  try { const { f } = await openSafely(join(dir, "title.txt")); try { title = (await f.read(Buffer.alloc(400), 0, 400, 0)); title = title.buffer.subarray(0, title.bytesRead).toString("utf8").slice(0, 80); } finally { await f.close(); } } catch { title = ""; }
   if (!title) return page ? sorry(res, 410, "This preview is gone", "Ask your AI app for a new link.") : reply(res, 404, { error: "not found" });
   if (page) {
     if (!path.endsWith("/")) { res.writeHead(308, { location: `${path}/` }); return res.end(); }
     const have = readdirSync(resolve(WORK, dir)), list = Object.keys(LABELS).filter(f => have.includes(f)).map(f => `<li><a href="${f}?download" download><b>${LABELS[f][0]}</b><span>${LABELS[f][1]}</span></a></li>`).join("");
-    return html(res, 200, PAGE.replaceAll("@TITLE@", () => esc(title)).replace("@FILES@", () => list));
+    return html(res, 200, PAGE.replaceAll(/@(TITLE|FILES)@/g, (_, k) => k === "TITLE" ? esc(title) : list));
   }
   if (!Object.hasOwn(FILES, file)) return reply(res, 404, { error: "not found" });
   // Phone AR viewers open the file directly, so only the download links ask the browser to save it.

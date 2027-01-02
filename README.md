@@ -77,7 +77,7 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 
 ### 🔐 Security
 
-- **Token Protected**: Only people and apps with your token can use the tools. Links are the exception: anyone with a download link can use it for 1 hour, and with a 3D link for 24 hours
+- **Token Protected**: Only people and apps with your token can use the tools. Links are the exception: anyone with a download link can use it for 1 hour, and with a 3D link for up to 24 hours
 - **Sign-In Page**: Apps that can't store a token, such as ChatGPT, send you to a page where you paste it once. They get their own access, which ends when you change the token, and never see the token itself
 - **Limited Access**: The services run without root rights or internet access, and can write only to the work folder and their own temporary files
 - **Isolated Updates**: New Sculta versions are built and tested in throwaway sandboxes that can't see your token or files
@@ -295,7 +295,7 @@ That's it! Now ask:
 > *"Show me the bracket in 3D."*
 
 -   **In the chat**, if your app supports [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps). Tested in Claude. ChatGPT supports the same standard, but we haven't tried it there yet.
--   **From a link**, in any browser, also on a phone. Nothing to install. The link works for 24 hours, and anyone who has it can see that model.
+-   **From a link**, in any browser, also on a phone. Nothing to install. The link works for up to 24 hours, and anyone who has it can see that model.
 -   **In your room (AR)**, from the link, on phones and tablets that support it. The model appears at its real size. Tested on iPhone, not yet on Android.
 -   **To keep**: download GLB, STL, 3MF, STEP or USDZ from the same page. STEP is left out for very detailed models.
 
@@ -311,7 +311,7 @@ Weeks later, in any chat or app connected to the same Plinth:
 
 > *"Open Wall bracket and make it 10 mm wider."*
 
--   **Saving checks itself.** Plinth rebuilds the model from its steps and compares it before saving.
+-   **Saving checks itself.** Plinth rebuilds the model from its steps and compares the exact shapes and colours before saving.
 -   **Older versions are kept.** Saving again under the same name adds a version. The last 20 stay.
 -   **Files you uploaded and used** in a model must stay in the work folder for the project to open.
 

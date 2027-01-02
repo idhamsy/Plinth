@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-export const LIFE = 24 * 3600, MAX_KEPT = 50;
+export const LIFE = 24 * 3600, MAX_KEPT = 200, MAX_BYTES = 500 * 1024 * 1024; // whichever comes first; the oldest go
 export const signedText = (exp, id) => `preview\n${exp}\n${id}`;
 // name on disk -> what it is. STEP is left out for very detailed models, where the file would be enormous.
 export const FILES = { "model.glb": "model/gltf-binary", "model.usdz": "model/vnd.usdz+zip", "model.stl": "model/stl", "model.3mf": "model/3mf", "model.step": "model/step" };
@@ -12,9 +12,9 @@ const STEP_LIMIT = 20_000, LOADS = /\.(glb|gltf|stl|obj|3mf|ply|off|usda|usdz|da
 
 export const TOOL = {
   name: "show_3d",
-  description: "Show the model in this chat, or a file, as interactive 3D: rotate, zoom, dimensions, AR, downloads. Apps that support it show the 3D view in the chat; it also returns a link that works in any phone or computer browser for 24 hours. Use it whenever the user wants to see or show a model. Always give the user the link too, because their app may not display the view.",
+  description: "Show the model in this chat, or a file, as interactive 3D: rotate, zoom, dimensions, AR, downloads. Apps that support it show the 3D view in the chat; it also returns a link that works in any phone or computer browser for up to 24 hours. Use it whenever the user wants to see or show a model. Always give the user the link too, because their app may not display the view.",
   inputSchema: { type: "object", properties: { title: { type: "string", description: "Short title for the page, e.g. Wall bracket" }, path: { type: "string", description: "Optional file from list_files. Default: the model in this chat" } } },
-  annotations: { readOnlyHint: true, openWorldHint: false },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 };
 
 // The same viewer inside the chat, for apps that support MCP Apps (modelcontextprotocol.io/docs/extensions/apps).
@@ -26,18 +26,22 @@ export function createView(publicUrl) {
   return { tool: { ...TOOL, _meta: { ui: { resourceUri: uri }, "ui/resourceUri": uri } }, listing: { uri, name: "3D viewer", mimeType, _meta }, read: wanted => wanted === uri ? { contents: [{ uri, mimeType, text, _meta }] } : null };
 }
 
-export function createPreviews({ work, confine, sign, publicUrl, newModeler }) {
+export function createPreviews({ work, confine, sign, publicUrl, newModeler, inTurn }) {
   const HOME = join(work, ".previews"), ids = () => { try { return readdirSync(HOME); } catch { return []; } };
   const age = id => { try { return Date.now() - statSync(join(HOME, id)).mtimeMs; } catch { return Infinity; } };
   const drop = id => rmSync(join(HOME, id), { recursive: true, force: true });
   function clean() {
     const left = ids().filter(id => age(id) > LIFE * 1000 ? drop(id) : true).sort((a, b) => age(a) - age(b));
-    left.slice(MAX_KEPT - 1).forEach(drop);
+    const weight = id => { try { return readdirSync(join(HOME, id)).reduce((n, f) => n + statSync(join(HOME, id, f)).size, 0); } catch { return 0; } };
+    let total = 0; left.forEach((id, i) => { total += weight(id); if (i >= MAX_KEPT - 1 || total > MAX_BYTES) drop(id); });
   }
   setInterval(() => ids().forEach(id => age(id) > LIFE * 1000 && drop(id)), 600_000).unref();
   const call = async (modeler, name, args) => { const r = await modeler.ask("tools/call", { name, arguments: args }); if (r.error) throw Error(r.error.message); return r.result; };
 
-  return async function preview({ title, path }, scene) {
+  // A file needs a Sculta program of its own, so those wait their turn.
+  return (args, scene) => args.path === undefined ? preview(args, scene) : inTurn(() => preview(args, scene));
+
+  async function preview({ title, path }, scene) {
     if (title !== undefined && (typeof title !== "string" || title.length > 80)) throw Error("titles can have up to 80 characters");
     let modeler = null, own = null, name = title?.trim();
     if (path !== undefined) {
@@ -65,7 +69,7 @@ export function createPreviews({ work, confine, sign, publicUrl, newModeler }) {
       name ||= "3D model"; writeFileSync(join(dir, "title.txt"), name);
       const exp = Math.floor(Date.now() / 1000) + LIFE;
       const link = `${publicUrl}/preview/${exp}/${sign(signedText(exp, id))}/${id}/`;
-      return Object.assign([{ type: "text", text: `${link}\n\n3D preview of '${name}'. Give the user this link: it opens in any browser, also on a phone, for 24 hours. Anyone with the link can see this model. It's a snapshot, so show it again after changes.` }, ...image], { structured: { link, title: name } });
+      return Object.assign([{ type: "text", text: `${link}\n\n3D preview of '${name}'. Give the user this link: it opens in any browser, also on a phone, for up to 24 hours. Anyone with the link can see this model. It's a snapshot, so show it again after changes.` }, ...image], { structured: { link, title: name } });
     } catch (e) { drop(id); throw e; } finally { own?.stop(); }
-  };
+  }
 }

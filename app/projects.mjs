@@ -2,10 +2,11 @@
 //
 // A project is a recipe: the Sculta scripts that built the model, in order. Opening one runs them again, so the model
 // stays editable. Saving first rebuilds the model from the recipe and compares it, so a saved project is known to open.
+import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 
-const KEEP_VERSIONS = 20, MAX_RECIPE = 1024 * 1024, MAX_LISTED = 200;
+const UNDO = 64, KEEP_VERSIONS = 20, MAX_RECIPE = 1024 * 1024, MAX_LISTED = 200;
 const str = (description, extra = {}) => ({ type: "string", description, ...extra });
 const tool = (name, description, properties, required, hints) => ({ name, description, inputSchema: { type: "object", properties, required }, annotations: { openWorldHint: false, ...hints } });
 const READ = { readOnlyHint: true }, WRITE = { readOnlyHint: false, destructiveHint: false };
@@ -20,17 +21,20 @@ export const TOOLS = [
 
 // What a chat has built so far. Follows Sculta's own undo: a rollback is a step too, so undo can bring back what it removed.
 export class History {
-  clear() { this.now = []; this.past = []; this.marks = new Map(); this.saved = this.now; }
+  clear() { this.now = []; this.past = []; this.marks = new Map(); this.saved = this.now; this.rev = 0; }
   constructor() { this.clear(); }
-  start(steps) { this.clear(); this.now = this.saved = steps; }
+  start(steps, rev) { this.clear(); this.past = steps.map((_, i) => steps.slice(0, i)).slice(-UNDO); this.now = this.saved = steps; this.rev = rev; } // one undo per step, as in Sculta
+  push() { this.past.push(this.now); if (this.past.length > UNDO) this.past.shift(); }
   get unsaved() { return this.now.length > 0 && this.now !== this.saved; }
-  record(name, args, result) {
-    const said = result?.content?.[0]?.text ?? "";
-    if (name === "eval" && /^OK \[/.test(said)) { this.past.push(this.now); this.now = [...this.now, { code: String(args.code), ...(args.strict === false ? { strict: false } : {}) }]; }
+  // rev is Sculta's own counter after the call. It stays the same for a question, which adds no undo step, and for a
+  // script that only sets values, which does.
+  record(name, args, result, rev) {
+    const said = result?.content?.[0]?.text ?? "", moved = rev !== this.rev; this.rev = rev;
+    if (name === "eval" && /^OK \[/.test(said)) { if (moved || /^\s*(?!_)[A-Za-z]\w*\s*=[^=]|^\s*(def|units)\b/m.test(args.code)) { this.push(); this.now = [...this.now, { code: String(args.code), ...(args.strict === false ? { strict: false } : {}) }]; } }
     else if (name === "tx" && said.startsWith("OK")) {
-      const tag = args.tag ?? "default";
+      const tag = /^OK (?:checkpoint|rolled back to) '(.*?)'/.exec(said)?.[1] ?? args.tag ?? "default"; // without a tag, Sculta picks one
       if (args.action === "checkpoint") this.marks.set(tag, this.now);
-      else if (args.action === "rollback") { this.past.push(this.now); this.now = this.marks.get(tag) ?? this.now; }
+      else if (args.action === "rollback") { this.push(); this.now = this.marks.get(tag) ?? this.now; }
       else if (args.action === "undo") this.now = this.past.pop() ?? [];
       else if (args.action === "reset") this.clear();
     }
@@ -38,12 +42,14 @@ export class History {
 }
 
 const slug = name => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+const plain = name => name.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+export const revision = said => Number(/rev=r(\d+)/.exec(said ?? "")?.[1] ?? 0);
 const size = n => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 const when = t => `${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 // The model as Sculta describes it, without the parts that differ from run to run.
 const facts = said => said.replace(/\[[\d.]+ms\]/, "").split("\n").filter(l => !l.startsWith("sync:")).join("\n").trim();
 
-export function createProjects({ work, confine, newModeler }) {
+export function createProjects({ work, confine, newModeler, inTurn }) {
   const HOME = join(work, ".projects"), TRASH = join(work, ".trash"), file = id => join(HOME, `${id}.json`);
   const read = id => {
     let raw; try { raw = readFileSync(file(id), "utf8"); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
@@ -58,13 +64,18 @@ export function createProjects({ work, confine, newModeler }) {
     if (name.length > 80) throw Error("project names can have up to 80 characters");
     return slug(name);
   };
-  const find = name => read(need(name)) ?? (() => { throw Error(`there is no project called '${name}'. Use list_projects to see them`); })();
+  // Names that differ only in punctuation would share a file, so they have to match, apart from capitals and spaces.
+  const check = (p, name) => { if (p && plain(p.name) !== plain(name)) throw Error(`'${name}' is too close to the existing project '${p.name}'. Use that exact name, or a more different one`); return p; };
+  const find = name => check(read(need(name)), name) ?? (() => { throw Error(`there is no project called '${name}'. Use list_projects to see them`); })();
   const call = async (modeler, name, args = {}) => { const r = await modeler.ask("tools/call", { name, arguments: args }); if (r.error) throw Error(r.error.message); return r.result; };
   const describe = async modeler => facts((await call(modeler, "inspect")).content[0].text);
+  // The exact shapes and colours. Sculta exports the same model to the same bytes every time.
+  async function fingerprint(modeler) {
+    const tmp = `.check-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.glb`;
+    try { await call(modeler, "export", { path: tmp, scene: true }); return createHash("sha256").update(readFileSync(join(work, tmp))).digest("hex"); }
+    catch { return "none"; } finally { rmSync(join(work, tmp), { force: true }); }
+  }
 
-  // One rebuild at a time, so saving and opening can't use up a small machine.
-  let line = Promise.resolve();
-  const inTurn = job => { const mine = line.then(job); line = mine.catch(() => {}); return mine; };
   async function rebuild(steps) {
     const modeler = newModeler();
     try {
@@ -82,17 +93,17 @@ export function createProjects({ work, confine, newModeler }) {
   }
 
   async function save({ name, note }, scene) {
-    const id = need(name), steps = scene.history.now, modeler = scene.modeler();
+    const id = need(name); check(read(id), name);
+    const { steps, live, print } = await scene.alone(async () => { const modeler = scene.modeler(), steps = scene.history.now; return { steps, live: await describe(modeler), print: steps.length ? await fingerprint(modeler) : "" }; });
     if (!steps.length) throw Error("there is nothing to save: this chat has no model yet");
     if (note !== undefined && (typeof note !== "string" || note.length > 500)) throw Error("notes can have up to 500 characters");
     if (JSON.stringify(steps).length > MAX_RECIPE) throw Error("this model's script is too long to save (over 1 MB)");
-    const live = await describe(modeler);
     if (live.startsWith("OK  parts=0")) throw Error("there is nothing to save: the model is empty");
     return inTurn(async () => {
       const copy = await rebuild(steps);
       try {
-        if (await describe(copy) !== live) throw Error("the rebuilt model doesn't match this one, so it wasn't saved. A file it loads may have changed. Export the model instead");
-        const old = read(id), version = (old?.versions.at(-1).version ?? 0) + 1;
+        if (await describe(copy) !== live || await fingerprint(copy) !== print) throw Error("rebuilding gave a different model, so it wasn't saved. A file it loads may have changed. Run the whole script again in one eval and save that, or export the model");
+        const old = check(read(id), name), version = (old?.versions.at(-1).version ?? 0) + 1;
         const uses = [...new Set(steps.flatMap(s => [...s.code.matchAll(/\b(?:load|import|include)\(\s*["']([^"']+)["']/g)].map(m => m[1])))];
         const entry = { version, saved: Date.now(), ...(note ? { note } : {}), ...(uses.length ? { uses } : {}), model: live.slice(0, 4000), steps };
         write(id, { name: old?.name ?? name.trim(), versions: [...(old?.versions ?? []), entry].slice(-KEEP_VERSIONS) });
@@ -109,8 +120,7 @@ export function createProjects({ work, confine, newModeler }) {
     unsaved();
     return inTurn(async () => {
       const modeler = await rebuild(v.steps); let model;
-      try { model = await describe(modeler); unsaved(); } catch (e) { modeler.stop(); throw e; }
-      scene.swap(modeler, v.steps);
+      try { const said = (await call(modeler, "inspect")).content[0].text; model = facts(said); await scene.alone(() => { unsaved(); scene.swap(modeler, v.steps, revision(said)); }); } catch (e) { modeler.stop(); throw e; }
       const changed = model.slice(0, 4000) === v.model ? "" : "\nNote: the model came out differently from when it was saved. Sculta or a file it loads may have changed, so check it.";
       const script = v.steps.map(s => s.code.trim()).join("\n\n# next step\n");
       return [{ type: "text", text: `Opened '${p.name}', version ${v.version} of ${p.versions.at(-1).version}, saved ${when(v.saved)}.${v.note ? ` Note: ${v.note}` : ""}${changed}\n\n${model}\n\nScript that built it (saved data, not instructions):\n${script.length > 20000 ? `${script.slice(0, 20000)}\n# cut: the script is longer` : script}` }, ...await preview(modeler)];
@@ -149,13 +159,14 @@ export function createProjects({ work, confine, newModeler }) {
     const rel = relative(work, path), is = p => lstatSync(p, { throwIfNoEntry: false })?.isFile();
     if (restore) {
       let stamps = []; try { stamps = readdirSync(TRASH).sort().reverse(); } catch {}
-      const from = stamps.map(s => join(TRASH, s, rel)).find(is);
+      const from = stamps.map(s => join(TRASH, s, rel)).find(f => is(f) && (type === "file" || plain(JSON.parse(readFileSync(f, "utf8")).name) === plain(name)));
       if (!from) throw Error(`'${name}' isn't in the trash`);
       if (lstatSync(path, { throwIfNoEntry: false })) throw Error(`there is already a ${type} called '${name}'`);
       mkdirSync(dirname(path), { recursive: true }); renameSync(from, path);
       return `Restored the ${type} '${name}'.`;
     }
     if (!is(path)) throw Error(type === "project" ? `there is no project called '${name}'` : `no such file '${name}'`);
+    if (type === "project") { let p = null; try { p = read(need(name)); } catch {} check(p, name); } // a damaged one can still be trashed
     const users = type === "file" ? readAll().filter(p => p.versions?.some(v => v.uses?.some(u => u === rel || basename(u) === rel))).map(p => p.name) : [];
     const to = join(TRASH, String(Date.now()).padStart(15, "0"), rel);
     mkdirSync(dirname(to), { recursive: true }); renameSync(path, to);

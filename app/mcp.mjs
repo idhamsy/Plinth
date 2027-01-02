@@ -9,13 +9,13 @@ import { createInterface } from "node:readline";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { History, TOOLS, createProjects } from "./projects.mjs";
+import { History, TOOLS, createProjects, revision } from "./projects.mjs";
 import { createPreviews, createView } from "./previews.mjs";
 
 const { SCULTA_BIN, SCULTA_WORK, PUBLIC_URL, CREDENTIALS_DIRECTORY, MCP_PORT = "9201" } = process.env;
 const BIN = realpathSync(SCULTA_BIN), WORK = realpathSync(SCULTA_WORK);
 const KEY = readFileSync(join(CREDENTIALS_DIRECTORY, "linkkey"), "utf8").trim();
-const IDLE = 30 * 60_000, MAX_SCENES = 40, MAX_BODY = 16 * 1024 * 1024, MAX_CALL = 10 * 60_000;
+const IDLE = 30 * 60_000, MAX_SCENES = 40, MAX_BODY = 16 * 1024 * 1024, MAX_CALL = 10 * 60_000, MAX_BATCH = 20, MAX_WAITING = 20;
 const INTERNAL = createHmac("sha256", KEY).update("plinth-internal").digest("hex"), hash = s => createHash("sha256").update(s).digest();
 // Sculta never sees the service's own environment.
 const env = { PATH: process.env.PATH, HOME: "/tmp", TMPDIR: "/tmp", LANG: "C.UTF-8" };
@@ -48,6 +48,7 @@ class Child {
   }
   stop() { this.p?.kill("SIGKILL"); }
   ask(method, params = {}) {
+    if (this.dead) return Promise.resolve({ error: { code: -32603, message: "this chat was closed" } });
     if (!this.p) this.start();
     const id = ++seq, line = JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n";
     if (line.length > MAX_BODY) return Promise.resolve({ error: { code: -32600, message: "request too large" } });
@@ -64,11 +65,13 @@ function newScene() {
   const s = { kids: DEFS.map(d => new Child(d)), busy: 0, used: Date.now(), history: new History() };
   const watch = kid => { kid.onDown = () => { if (s.kids[MAIN] === kid) s.history.clear(); }; }; // its model is gone too
   s.modeler = () => s.kids[MAIN];
-  s.swap = (kid, steps) => { const old = s.kids[MAIN]; s.kids[MAIN] = kid; watch(kid); s.history.start(steps); old.stop(); };
+  // One call at a time on the modeler, so the history always matches it.
+  let line = Promise.resolve(); s.alone = job => { const mine = line.then(job); line = mine.catch(() => {}); return mine; };
+  s.swap = (kid, steps, rev) => { if (s.dead) throw Error("this chat was closed"); const old = s.kids[MAIN]; s.kids[MAIN] = kid; watch(kid); s.history.start(steps, rev); old.stop(); };
   watch(s.kids[MAIN]); return s;
 }
 const catalog = newScene(), scenes = new Map();
-const drop = key => { scenes.get(key)?.kids.forEach(k => k.stop()); scenes.delete(key); };
+const drop = key => { const s = scenes.get(key); if (!s) return; s.dead = true; scenes.delete(key); s.kids.forEach(k => { k.dead = true; k.stop(); }); };
 function sceneFor(key) {
   let s = scenes.get(key);
   if (!s) {
@@ -105,7 +108,13 @@ const sign = t => createHmac("sha256", KEY).update(t).digest("hex");
 const view = createView(PUBLIC_URL);
 const OWN = [LINK, view.tool, ...TOOLS], reserved = new Set(OWN.map(t => t.name));
 const newModeler = () => new Child(DEFS[MAIN]);
-const own = { ...createProjects({ work: WORK, confine, newModeler }), show_3d: createPreviews({ work: WORK, confine, sign, publicUrl: PUBLIC_URL, newModeler }) };
+// Jobs that need an extra Sculta program run one at a time, so they can't use up a small machine.
+let queue = Promise.resolve(), waiting = 0;
+const inTurn = job => {
+  if (waiting >= MAX_WAITING) throw Error("the server is busy, try again in a minute");
+  waiting++; const mine = queue.then(job).finally(() => waiting--); queue = mine.catch(() => {}); return mine;
+};
+const own = { ...createProjects({ work: WORK, confine, newModeler, inTurn }), show_3d: createPreviews({ work: WORK, confine, sign, publicUrl: PUBLIC_URL, newModeler, inTurn }) };
 const owner = new Map(); // public tool name -> { server, name }
 async function listTools() {
   const replies = await Promise.all(catalog.kids.map(k => k.ask("tools/list"))), all = [], found = new Map();
@@ -134,7 +143,7 @@ async function callTool(params, headers) {
     } catch (e) { return text(`ERR: ${e.message}`, true); }
   }
   if (Object.hasOwn(own, params.name)) {
-    const scene = ["save_project", "open_project", "show_3d"].includes(params.name) ? sceneFor(chatKey(params, headers)) : null;
+    const scene = ["save_project", "open_project"].includes(params.name) || (params.name === "show_3d" && args.path === undefined) ? sceneFor(chatKey(params, headers)) : null;
     if (scene) scene.busy++;
     try { const content = await own[params.name](args, scene); return { result: { content: [...content], ...(content.structured ? { structuredContent: content.structured } : {}), isError: false } }; }
     catch (e) { return text(`ERR: ${e.message}`, true); }
@@ -149,9 +158,13 @@ async function callTool(params, headers) {
   const scene = sceneFor(chatKey(params, headers));
   scene.busy++;
   try {
-    const kid = scene.kids[t.server], r = await kid.ask("tools/call", { ...params, name: t.name, arguments: args });
-    if (t.server === MAIN && kid === scene.kids[MAIN]) scene.history.record(t.name, args, r.result);
-    return r;
+    const run = () => scene.kids[t.server].ask("tools/call", { ...params, name: t.name, arguments: args });
+    if (t.server !== MAIN || !["eval", "tx"].includes(t.name)) return await run();
+    return await scene.alone(async () => {
+      const r = await run(), after = await scene.modeler().ask("tools/call", { name: "inspect", arguments: {} });
+      scene.history.record(t.name, args, r.result, revision(after.result?.content?.[0]?.text));
+      return r;
+    });
   }
   finally { scene.busy--; scene.used = Date.now(); }
 }
@@ -181,6 +194,7 @@ http.createServer(async (req, res) => {
     const parts = []; let size = 0;
     for await (const c of req) { if ((size += c.length) > MAX_BODY) return reply(413, { error: "request too large" }, { connection: "close" }); parts.push(c); }
     let msg; try { msg = JSON.parse(Buffer.concat(parts)); } catch { return reply(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }); }
+    if (Array.isArray(msg) && msg.length > MAX_BATCH) return reply(400, { jsonrpc: "2.0", id: null, error: { code: -32600, message: `send up to ${MAX_BATCH} messages at once` } });
     const many = Array.isArray(msg), out = (await Promise.all((many ? msg : [msg]).map(m => answer(m, req.headers)))).filter(Boolean);
     if (!out.length) return res.writeHead(202).end();
     const started = (many ? msg : [msg]).some(m => m?.method === "initialize");
