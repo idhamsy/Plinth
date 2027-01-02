@@ -1,0 +1,4 @@
+[
+  { "extra": "photos", "name": "jolteon", "repo": "https://github.com/wrong-nebula/jolteon", "rev": "69f0825a118a519257e09b38261cd80d39f4ec34", "package": "jolteon-cli", "bin": "jolteon" },
+  { "extra": "labels", "name": "clipen", "repo": "https://github.com/wrong-nebula/clipen", "rev": "c9d92b14ae34c35ffd7d5f10842fd93a5d9d482a", "package": "clipen-cli", "bin": "clipen" }
+]

@@ -5,9 +5,9 @@
 set -euo pipefail
 umask 022
 ROOT=/opt/plinth ETC=/etc/plinth REPO=https://github.com/wrong-nebula/sculta
-REF='' FORCE=0 RESTART=1 NEW='' SWAP=''
+REF='' FORCE=0 RESTART=1 NEW='' SWAP='' FRESH=()
 cleanup() {
-  rm -rf $ROOT/build ${NEW:+"$NEW"}
+  rm -rf $ROOT/build ${NEW:+"$NEW"} ${FRESH[@]+"${FRESH[@]}"}
   [ -z "$SWAP" ] || { swapoff "$SWAP" 2>/dev/null || true; rm -f "$SWAP"; }
 }
 for a in "$@"; do case $a in --force) FORCE=1;; --no-restart) RESTART=0;; -*) echo "Unknown option: $a" >&2; exit 2;; *) REF=$a;; esac; done
@@ -38,18 +38,20 @@ as_build git -c advice.detachedHead=false clone -q --depth 1 --branch "$REF" $RE
 SHA=$(as_build git -C $B/src rev-parse HEAD)
 [[ $SHA =~ ^[0-9a-f]{40,64}$ ]] || { echo "Unexpected version id." >&2; exit 1; }
 DEST=$ROOT/releases/$SHA CUR=$(readlink $ROOT/current 2>/dev/null || true)
-if [ "$CUR" = "$DEST" ] && [ $FORCE = 0 ]; then echo "Sculta $REF is already installed (${SHA:0:7})."; exit 0; fi
+# Optional programs (--with-photos, --with-labels). Each stays at the exact version tested with this Plinth release.
+MISSING=() KEEP=()
+while IFS=$'\t' read -r name repo rev package bin; do
+  [ -n "$name" ] || continue
+  KEEP+=("$ROOT/extras/$name-$rev"); [ -x "$ROOT/extras/$name-$rev/$bin" ] || MISSING+=("$name"$'\t'"$repo"$'\t'"$rev"$'\t'"$package"$'\t'"$bin")
+done < <("$NODE" -p "const on='${EXTRAS:-}'.split(',');JSON.parse(require('fs').readFileSync('$ROOT/app/extras.json')).filter(x=>on.includes(x.extra)).map(x=>[x.name,x.repo,x.rev,x.package,x.bin].join('\t')).join('\n')")
+if [ "$CUR" = "$DEST" ] && [ $FORCE = 0 ] && [ ${#MISSING[@]} = 0 ]; then echo "Sculta $REF is already installed (${SHA:0:7})."; exit 0; fi
 
-if [ ! -x $DEST/sculta-mcp ] || [ $FORCE = 1 ]; then
-  echo "==> Building Sculta $REF (${SHA:0:7}). This takes a few minutes"
+kb() { awk -v k="$1:" '$1 == k {print $2}' /proc/meminfo; }
+prepare() {
+  [ -z "${JOBS:-}" ] || return 0
   if ! OUT=$(as_build bash -c 'curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none' 2>&1 &&
     as_build rustup toolchain install stable --profile minimal --no-self-update 2>&1); then echo "$OUT" >&2; echo "Could not set up Rust." >&2; exit 1; fi
-  PKGS=(-p sculta-cli) BINS=(sculta)
-  for c in $("$NODE" -p "JSON.parse(require('fs').readFileSync('$ROOT/app/servers.json')).map(s=>s.bin).join(' ')"); do
-    if [ -d "$B/src/crates/$c" ]; then PKGS+=(-p "$c"); BINS+=("$c"); else echo "    $c is not in this version; skipping it"; fi
-  done
   # The compiler needs about 2 GB for Sculta's largest part. Add swap for the build if the machine is short.
-  kb() { awk -v k="$1:" '$1 == k {print $2}' /proc/meminfo; }
   if [ $(( $(kb MemTotal) + $(kb SwapTotal) )) -lt 3800000 ]; then
     echo "    Little memory here: adding 3 GB of swap until the build is done"
     SWAP=$ROOT/build.swap
@@ -57,20 +59,43 @@ if [ ! -x $DEST/sculta-mcp ] || [ $FORCE = 1 ]; then
   fi
   JOBS=$(( $(kb MemTotal) / 1900000 )); CPUS=$(nproc)
   [ $JOBS -ge 1 ] || JOBS=1; [ $JOBS -le "$CPUS" ] || JOBS=$CPUS
-  as_build bash -c 'cd "$1" && shift && RUSTUP_TOOLCHAIN=stable cargo build --quiet --locked --release "$@"' _ $B/src -j$JOBS "${PKGS[@]}"
+}
+# compile FOLDER CARGO-OPTIONS...
+compile() { as_build bash -c 'cd "$1" && shift && RUSTUP_TOOLCHAIN=stable cargo build --quiet --locked --release "$@"' _ "$1" -j$JOBS "${@:2}"; }
+
+if [ ! -x $DEST/sculta-mcp ] || [ $FORCE = 1 ]; then
+  echo "==> Building Sculta $REF (${SHA:0:7}). This takes a few minutes"
+  prepare
+  PKGS=(-p sculta-cli) BINS=(sculta)
+  for c in $("$NODE" -p "JSON.parse(require('fs').readFileSync('$ROOT/app/servers.json')).map(s=>s.bin).join(' ')"); do
+    if [ -d "$B/src/crates/$c" ]; then PKGS+=(-p "$c"); BINS+=("$c"); else echo "    $c is not in this version; skipping it"; fi
+  done
+  compile $B/src "${PKGS[@]}"
   NEW=$(mktemp -d $ROOT/releases/.new.XXXXXX)
   # The build user reads each program and root only writes what it's given, so a swapped file can't leak anything.
   for b in "${BINS[@]}"; do as_build cat $B/src/target/release/"$b" > "$NEW/$b"; done
   chmod 755 "$NEW" "$NEW"/*
 fi
+for x in ${MISSING[@]+"${MISSING[@]}"}; do
+  IFS=$'\t' read -r name repo rev package bin <<< "$x"
+  echo "==> Building $name (${rev:0:7})"
+  prepare
+  as_build git init -q "$B/$name"
+  as_build git -C "$B/$name" fetch -q --depth 1 "$repo" "$rev"
+  as_build git -C "$B/$name" -c advice.detachedHead=false checkout -q "$rev"
+  compile "$B/$name" -p "$package" --bin "$bin"
+  D=$ROOT/extras/$name-$rev; FRESH+=("$D"); mkdir -p "$D"
+  as_build cat "$B/$name/target/release/$bin" > "$D/$bin"; chmod 755 "$ROOT/extras" "$D" "$D/$bin"
+done
 
 echo "==> Testing it"
 BOX=(); while read -r line; do case $line in [A-Z]*=*) BOX+=(-p "$line");; esac; done < $ROOT/systemd/sandbox.conf
 if ! sandbox -p User=plinth-test -p RuntimeDirectory=plinth-test -p WorkingDirectory=/run/plinth-test "${BOX[@]}" \
-  --setenv=PATH="$PATH" --setenv=SCULTA_BIN="${NEW:-$DEST}" --setenv=SCULTA_WORK=/run/plinth-test/work --setenv=CREDENTIALS_DIRECTORY=/run/plinth-test/creds --setenv=PUBLIC_URL=http://test \
+  --setenv=PATH="$PATH" --setenv=SCULTA_BIN="${NEW:-$DEST}" --setenv=SCULTA_WORK=/run/plinth-test/work --setenv=CREDENTIALS_DIRECTORY=/run/plinth-test/creds --setenv=PUBLIC_URL=http://test --setenv=EXTRAS="${EXTRAS:-}" --setenv=EXTRAS_DIR=$ROOT/extras \
   /usr/bin/env bash -c 'mkdir work creds && openssl rand -hex 32 > creds/linkkey && exec "$@"' _ "$NODE" $ROOT/test/smoke.mjs; then
   echo "Sculta $REF failed the test. ${CUR:+The installed version was left in place.}" >&2; exit 1
 fi
+FRESH=()
 if [ -n "$NEW" ]; then rm -rf "$DEST"; mv "$NEW" "$DEST"; NEW=; fi
 echo "$REF" > "$DEST/VERSION"
 
@@ -85,4 +110,5 @@ if [ $RESTART = 1 ]; then
 fi
 # Keep this version and the one before it.
 for d in $ROOT/releases/*/; do d=${d%/}; [ "$d" = "$DEST" ] || [ "$d" = "$CUR" ] || rm -rf "$d"; done
+for d in $ROOT/extras/*/; do d=${d%/}; case " ${KEEP[*]-} " in *" $d "*) ;; *) rm -rf "$d";; esac; done
 echo "Now running Sculta $REF (${SHA:0:7})."

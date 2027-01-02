@@ -8,7 +8,7 @@ Group=plinth
 UMask=0007
 WorkingDirectory=/srv/plinth/work
 EnvironmentFile=/etc/plinth/config
-Environment=SCULTA_BIN=/opt/plinth/current SCULTA_WORK=/srv/plinth/work PATH=/usr/local/bin:/usr/bin:/bin
+Environment=SCULTA_BIN=/opt/plinth/current SCULTA_WORK=/srv/plinth/work EXTRAS_DIR=/opt/plinth/extras PATH=/usr/local/bin:/usr/bin:/bin
 LoadCredential=linkkey:/etc/plinth/linkkey
 ExecStart=@NODE@ /opt/plinth/app/mcp.mjs
 Restart=always

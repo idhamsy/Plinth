@@ -10,7 +10,8 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { History, TOOLS, createProjects, revision } from "./projects.mjs";
-import { createPreviews, createView } from "./previews.mjs";
+import { createOpenFile, createPreviews, createView } from "./previews.mjs";
+import { createStudio } from "./studio.mjs";
 
 const { SCULTA_BIN, SCULTA_WORK, PUBLIC_URL, CREDENTIALS_DIRECTORY, MCP_PORT = "9201" } = process.env;
 const BIN = realpathSync(SCULTA_BIN), WORK = realpathSync(SCULTA_WORK);
@@ -106,7 +107,6 @@ function confine(p) {
 const LINK = { name: "file_link", description: "Get a download link, valid for 1 hour, for a file exported to the server's work folder. Use after eval/export so the user can download the model.", inputSchema: { type: "object", properties: { path: { type: "string", description: "Path as passed to eval.out or export.path, e.g. part.glb" } }, required: ["path"] }, annotations: { readOnlyHint: true, openWorldHint: false } };
 const sign = t => createHmac("sha256", KEY).update(t).digest("hex");
 const view = createView(PUBLIC_URL);
-const OWN = [LINK, view.tool, ...TOOLS], reserved = new Set(OWN.map(t => t.name));
 const newModeler = () => new Child(DEFS[MAIN]);
 // Jobs that need an extra Sculta program run one at a time, so they can't use up a small machine.
 let queue = Promise.resolve(), waiting = 0;
@@ -114,7 +114,10 @@ const inTurn = job => {
   if (waiting >= MAX_WAITING) throw Error("the server is busy, try again in a minute");
   waiting++; const mine = queue.then(job).finally(() => waiting--); queue = mine.catch(() => {}); return mine;
 };
-const own = { ...createProjects({ work: WORK, confine, newModeler, inTurn }), show_3d: createPreviews({ work: WORK, confine, sign, publicUrl: PUBLIC_URL, newModeler, inTurn }) };
+const link = (rel, seconds) => { const exp = Math.floor(Date.now() / 1000) + seconds; return `${PUBLIC_URL}/dl/${exp}/${sign(`${exp}\n${rel}`)}/${rel.split(sep).map(encodeURIComponent).join("/")}`; };
+const openFile = createOpenFile({ work: WORK, confine }), studio = createStudio({ work: WORK, confine, link, newModeler, openFile, inTurn, env, log });
+const own = { ...createProjects({ work: WORK, confine, newModeler, inTurn }), show_3d: createPreviews({ work: WORK, sign, publicUrl: PUBLIC_URL, newModeler, openFile, inTurn }), ...studio.own };
+const OWN = [LINK, view.tool, ...studio.tools, ...TOOLS], reserved = new Set(OWN.map(t => t.name));
 const owner = new Map(); // public tool name -> { server, name }
 async function listTools() {
   const replies = await Promise.all(catalog.kids.map(k => k.ask("tools/list"))), all = [], found = new Map();
@@ -137,13 +140,11 @@ async function callTool(params, headers) {
       if (typeof args.path !== "string" || !args.path) throw Error("missing path");
       const file = confine(args.path);
       if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw Error(`no such file '${args.path}'`);
-      const rel = relative(WORK, file), exp = Math.floor(Date.now() / 1000) + 3600;
-      const sig = sign(`${exp}\n${rel}`);
-      return text(`${PUBLIC_URL}/dl/${exp}/${sig}/${rel.split(sep).map(encodeURIComponent).join("/")}`);
+      return text(link(relative(WORK, file), 3600));
     } catch (e) { return text(`ERR: ${e.message}`, true); }
   }
   if (Object.hasOwn(own, params.name)) {
-    const scene = ["save_project", "open_project"].includes(params.name) || (params.name === "show_3d" && args.path === undefined) ? sceneFor(chatKey(params, headers)) : null;
+    const scene = ["save_project", "open_project"].includes(params.name) || (["show_3d", "render_photo"].includes(params.name) && args.path === undefined && args.check === undefined) ? sceneFor(chatKey(params, headers)) : null;
     if (scene) scene.busy++;
     try { const content = await own[params.name](args, scene); return { result: { content: [...content], ...(content.structured ? { structuredContent: content.structured } : {}), isError: false } }; }
     catch (e) { return text(`ERR: ${e.message}`, true); }

@@ -10,6 +10,7 @@ import { basename, join, resolve, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 import { createOAuth } from "./oauth.mjs";
 import { FILES, signedText } from "./previews.mjs";
+import { noteFor } from "./studio.mjs";
 
 const { CREDENTIALS_DIRECTORY: CREDS, SCULTA_WORK, PUBLIC_URL, PORT = "8090", MCP_PORT = "9201" } = process.env;
 const WORK = realpathSync(SCULTA_WORK), secret = n => readFileSync(join(CREDS, n), "utf8").trim();
@@ -25,8 +26,19 @@ async function download(req, res, path) {
   const good = same(sig, createHmac("sha256", KEY).update(`${exp}\n${rel}`).digest("hex"));
   if (!good || !(Number(exp) > Date.now() / 1000)) return reply(res, 403, { error: "link invalid or expired" });
   // Open first, then check what was actually opened, so the file can't be swapped in between.
+  if (/\.png$/i.test(rel)) return picture(req, res, rel);
   await sendFile(req, res, rel);
 }
+
+// Pictures open in the browser. One that is still being made gets a page that checks again by itself.
+async function picture(req, res, rel) {
+  try { return await sendFile(req, res, rel, "image/png", null, { "content-security-policy": "default-src 'none'; sandbox" }); }
+  catch (e) { if (e.code !== "ENOENT") throw e; }
+  const note = await readText(noteFor(rel), 20);
+  if (note === "working") return sorry(res, 200, "Your photo is being made", "This usually takes 1 to 10 minutes. This page checks again by itself, so you can leave it open.", { refresh: "10" });
+  sorry(res, 404, note ? "This photo didn't work" : "This picture is gone", "Ask your AI app to make it again.");
+}
+const readText = async (rel, most) => { try { const { f } = await openSafely(rel); try { const { buffer, bytesRead } = await f.read(Buffer.alloc(most), 0, most, 0); return buffer.subarray(0, bytesRead).toString("utf8"); } finally { await f.close(); } } catch { return ""; } };
 
 // Everything from the work folder goes through here: open it, check what was really opened, and only then use it.
 async function openSafely(rel) {
@@ -52,7 +64,7 @@ const PAGE = readFileSync(new URL("./viewer/page.html", import.meta.url), "utf8"
 const LABELS = { "model.glb": ["GLB", "3D viewers, web and games"], "model.stl": ["STL", "3D printing"], "model.3mf": ["3MF", "3D printing, with colours"], "model.step": ["STEP", "CAD apps"], "model.usdz": ["USDZ", "iPhone and iPad"] };
 const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const html = (res, code, body, extra = {}) => { res.writeHead(code, { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-robots-tag": "noindex", "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", ...extra }); res.end(body); };
-const sorry = (res, code, title, t) => html(res, code, `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/viewer/viewer.css"><header><h1>${title}</h1><p>${t}</p></header>`);
+const sorry = (res, code, title, t, extra) => html(res, code, `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/viewer/viewer.css"><header><h1>${title}</h1><p>${t}</p></header>`, extra);
 
 // The in-chat view runs on the AI app's own address, so it may read these. They hold nothing without a signed link.
 const SHARED = { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" };
@@ -62,8 +74,7 @@ async function preview(req, res, path, query) {
   const good = same(sig, createHmac("sha256", KEY).update(signedText(exp, id)).digest("hex")) && /^[0-9a-f]{24}$/.test(id) && !more.length;
   if (!good) return page ? sorry(res, 403, "This link doesn't work", "Check that you copied all of it, or ask for a new one.") : reply(res, 403, { error: "link invalid" });
   if (!(Number(exp) > Date.now() / 1000)) return page ? sorry(res, 410, "This preview has expired", "Previews last 24 hours. Ask your AI app for a new link.") : reply(res, 410, { error: "link expired" }, SHARED);
-  const dir = join(".previews", id); let title = "";
-  try { const { f } = await openSafely(join(dir, "title.txt")); try { title = (await f.read(Buffer.alloc(400), 0, 400, 0)); title = title.buffer.subarray(0, title.bytesRead).toString("utf8").slice(0, 80); } finally { await f.close(); } } catch { title = ""; }
+  const dir = join(".previews", id), title = (await readText(join(dir, "title.txt"), 400)).slice(0, 80);
   if (!title) return page ? sorry(res, 410, "This preview is gone", "Ask your AI app for a new link.") : reply(res, 404, { error: "not found" });
   if (page) {
     if (!path.endsWith("/")) { res.writeHead(308, { location: `${path}/` }); return res.end(); }

@@ -26,7 +26,19 @@ export function createView(publicUrl) {
   return { tool: { ...TOOL, _meta: { ui: { resourceUri: uri }, "ui/resourceUri": uri } }, listing: { uri, name: "3D viewer", mimeType, _meta }, read: wanted => wanted === uri ? { contents: [{ uri, mimeType, text, _meta }] } : null };
 }
 
-export function createPreviews({ work, confine, sign, publicUrl, newModeler, inTurn }) {
+// Loads a file from the work folder into a Sculta program. Returns its path.
+export const createOpenFile = ({ work, confine }) => async (modeler, path) => {
+  if (typeof path !== "string" || !path) throw Error("path must be a file from list_files");
+  const rel = relative(work, confine(path));
+  if (!LOADS.test(rel)) throw Error(/\.ste?p$/i.test(rel) ? "STEP files can't be used here directly. Use the model in its chat or project, or its GLB or STL" : "this kind of file can't be shown in 3D");
+  if (/["\\\n\r]/.test(rel)) throw Error("rename the file without quotes or backslashes first");
+  // Most of these formats have no unit, and millimetres is the usual one. The ones that do have a unit are converted.
+  const r = await modeler.ask("tools/call", { name: "eval", arguments: { code: `units("mm")\nmodel = load("${rel}")`, strict: false } }); if (r.error) throw Error(r.error.message);
+  const said = r.result.content[0].text; if (!/^OK \[/.test(said)) throw Error(said.replace(/^ERR: /, "").slice(0, 300));
+  return rel;
+};
+
+export function createPreviews({ work, sign, publicUrl, newModeler, openFile, inTurn }) {
   const HOME = join(work, ".previews"), ids = () => { try { return readdirSync(HOME); } catch { return []; } };
   const age = id => { try { return Date.now() - statSync(join(HOME, id)).mtimeMs; } catch { return Infinity; } };
   const drop = id => rmSync(join(HOME, id), { recursive: true, force: true });
@@ -45,14 +57,8 @@ export function createPreviews({ work, confine, sign, publicUrl, newModeler, inT
     if (title !== undefined && (typeof title !== "string" || title.length > 80)) throw Error("titles can have up to 80 characters");
     let modeler = null, own = null, name = title?.trim();
     if (path !== undefined) {
-      if (typeof path !== "string" || !path) throw Error("path must be a file from list_files");
-      const rel = relative(work, confine(path));
-      if (!LOADS.test(rel)) throw Error(/\.ste?p$/i.test(rel) ? "STEP files can't be previewed directly. Preview the model in its chat or project, or use its GLB or STL" : "this kind of file has no 3D preview");
-      if (/["\\\n\r]/.test(rel)) throw Error("rename the file without quotes or backslashes first");
-      own = modeler = newModeler(); name ||= rel.replace(/^.*\//, "").replace(/\.\w+$/, "");
-      // Most of these formats have no unit, and millimetres is the usual one. The ones that do have a unit are converted.
-      const said = (await call(own, "eval", { code: `units("mm")\nmodel = load("${rel}")`, strict: false }).catch(e => { own.stop(); throw e; })).content[0].text;
-      if (!/^OK \[/.test(said)) { own.stop(); throw Error(said.replace(/^ERR: /, "").slice(0, 300)); }
+      own = modeler = newModeler(); const rel = await openFile(own, path).catch(e => { own.stop(); throw e; });
+      name ||= rel.replace(/^.*\//, "").replace(/\.\w+$/, "");
     } else modeler = scene.modeler();
     const id = randomBytes(12).toString("hex"), dir = join(HOME, id);
     try {
