@@ -294,9 +294,9 @@ That's it! Now ask:
 
 > *"Show me the bracket in 3D."*
 
--   **In the chat**, if your app supports [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps). Claude and ChatGPT both say they do.
+-   **In the chat**, if your app supports [MCP Apps](https://modelcontextprotocol.io/docs/extensions/apps). Tested in Claude. ChatGPT supports the same standard, but we haven't tried it there yet.
 -   **From a link**, in any browser, also on a phone. Nothing to install. The link works for 24 hours, and anyone who has it can see that model.
--   **In your room (AR)**, from the link, on iPhone, iPad and Android phones that support it. The model appears at its real size.
+-   **In your room (AR)**, from the link, on phones and tablets that support it. The model appears at its real size. Tested on iPhone, not yet on Android.
 -   **To keep**: download GLB, STL, 3MF, STEP or USDZ from the same page. STEP is left out for very detailed models.
 
 The view is a snapshot. After changing the model, ask to see it again.
