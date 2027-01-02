@@ -38,7 +38,7 @@ const start = url => {
     if (painted) { gl.toneMapping = T.NoToneMapping; g.scene.traverse(o => { if (o.isMesh) o.material.envMapIntensity = .35; }); scene.add(new T.HemisphereLight(0xffffff, 0x777066, .55)); }
     if (tris < 60000 && !painted) { const meshes = []; g.scene.traverse(o => o.isMesh && !o.isSkinnedMesh && meshes.push(o)); for (const m of meshes) m.add(new T.LineSegments(new T.EdgesGeometry(m.geometry, 28), ink)); }
 
-    const unit = g.parser.json.asset?.extras?.sculta_unit, per = { m: 1, cm: 100, mm: 1000, um: 1e6, in: 1 / .0254, ft: 1 / .3048 };
+    const unit = Object.entries(g.parser.json.asset?.extras ?? {}).find(([k]) => k.endsWith("_unit"))?.[1], per = { m: 1, cm: 100, mm: 1000, um: 1e6, in: 1 / .0254, ft: 1 / .3048 };
     const u = per[unit] ? unit : Math.max(real.x, real.y, real.z) < 1 ? "mm" : "m", say = v => `${Number((v * per[u]).toPrecision(4))}`;
     // glTF is y-up; people give width x depth x height.
     $("size").textContent = `${say(real.x)} × ${say(real.z)} × ${say(real.y)} ${u}. Drag to rotate, pinch or scroll to zoom.`;
@@ -103,7 +103,7 @@ else {
   });
   $("open").addEventListener("click", () => ask("ui/open-link", { url: link }).catch(() => fail(`Open this link in your browser: ${link}`)));
   $("full").addEventListener("click", () => ask("ui/request-display-mode", { mode: "fullscreen" }).then(r => context({ displayMode: r?.mode }), () => {}));
-  ask("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "Plinth", version: "1" }, appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] } })
+  ask("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "3D viewer", version: "1" }, appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] } })
     .then(r => { context(r?.hostContext); post({ method: "ui/notifications/initialized" }); post({ method: "ui/notifications/size-changed", params: { width: innerWidth, height: 420 } }); }, () => fail("This app can't show the view."));
 }
 }

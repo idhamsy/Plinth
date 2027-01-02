@@ -10,8 +10,11 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const bad = (error, description, status = 400) => Object.assign(Error(description), { oauth: error, status });
 
-export function createOAuth({ publicUrl, token, secret }) {
-  const key = createHmac("sha256", secret).update(`plinth-oauth\n${token}`).digest(), resource = `${publicUrl}/mcp`, used = new Map();
+// `hidden` is the secret part of the connector address, if there is one. Sign-in then lives under it as well, so
+// nothing about it shows to someone who doesn't know the address.
+export function createOAuth({ publicUrl, token, secret, hidden = "" }) {
+  const entry = hidden ? `/mcp/${hidden}` : "/mcp", issuer = hidden ? `${publicUrl}${entry}` : publicUrl, under = hidden ? entry : "";
+  const key = createHmac("sha256", secret).update(`plinth-oauth\n${token}`).digest(), resource = `${publicUrl}${entry}`, used = new Map();
   const mac = body => createHmac("sha256", key).update(body).digest("base64url");
   const sign = data => { const body = Buffer.from(JSON.stringify(data)).toString("base64url"); return `${body}.${mac(body)}`; };
   // The type is part of what's signed, so a code can't pass as a token, or a refresh token as an access token.
@@ -47,18 +50,18 @@ export function createOAuth({ publicUrl, token, secret }) {
     checkResource(p);
     return { redirect, challenge: p.get("code_challenge"), state: p.get("state"), client: p.get("client_id") };
   }
-  const checkResource = p => { const r = p.get("resource"); if (r && ![resource, publicUrl].includes(r.replace(/\/$/, ""))) throw bad("invalid_target", "The request is for a different server."); };
+  const checkResource = p => { const r = p.get("resource"); if (r && ![resource, publicUrl, issuer].includes(r.replace(/\/$/, ""))) throw bad("invalid_target", "The request is for a different server."); };
 
   function page(p, { redirect }, wrong) {
     const host = new URL(redirect).host, hidden = [...p].filter(([k]) => k !== "token").map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join("");
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect to Plinth</title><style>
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect your app</title><style>
 :root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;box-sizing:border-box;font:16px/1.5 system-ui,sans-serif;background:light-dark(#eceae6,#1b1a19);color:light-dark(#1b1a19,#f4f2ee)}
 main{width:100%;max-width:400px}h1{font-size:30px;line-height:1.1;margin:0 0 12px}label{display:block;font-weight:600;margin:20px 0 6px}
 input[type=password],button{width:100%;box-sizing:border-box;min-height:48px;font:inherit;border-radius:8px;padding:0 14px}input[type=password]{border:1.5px solid light-dark(#77736c,#99958d);background:light-dark(#fff,#282624);color:inherit}
 button{margin-top:14px;border:0;background:light-dark(#1b1a19,#f4f2ee);color:light-dark(#fff,#1b1a19);font-weight:600;cursor:pointer}:focus-visible{outline:3px solid #d9642c;outline-offset:2px}.err{color:light-dark(#a8321a,#ff9d84);font-weight:600}code{font-size:14px;overflow-wrap:anywhere}</style></head><body><main>
-<h1>Connect to Plinth</h1><p><strong>${esc(host)}</strong> wants to use your Sculta modeling tools and the files in your work folder. Continue only if you just started this from an app you trust.</p>
-<form method="post" action="${esc(publicUrl)}/authorize">${hidden}<label for="token">Plinth token</label><input id="token" name="token" type="password" autocomplete="off" required autofocus>${wrong ? '<p class="err" role="alert">That token isn\'t right. Copy it again, without spaces.</p>' : ""}
-<button>Connect</button></form><p>To see the token, run this in your VM's terminal:<br><code>cat /etc/plinth/token</code><br>If it says permission denied, put <code>sudo</code> in front.</p></main></body></html>`;
+<h1>Connect your app</h1><p><strong>${esc(host)}</strong> wants to use the tools and files on this server. Continue only if you just started this from an app you trust.</p>
+<form method="post" action="${esc(issuer)}/authorize">${hidden}<label for="token">Access token</label><input id="token" name="token" type="password" autocomplete="off" required autofocus>${wrong ? '<p class="err" role="alert">That token isn\'t right. Copy it again, without spaces.</p>' : ""}
+<button>Connect</button></form><p>Your token was created when this server was set up. The installer showed the command that prints it: run that on the server.</p></main></body></html>`;
   }
 
   function exchange(p) {
@@ -90,15 +93,15 @@ button{margin-top:14px;border:0;background:light-dark(#1b1a19,#f4f2ee);color:lig
     res.end(body);
   };
 
-  const meta = { resource, authorization_servers: [publicUrl], bearer_methods_supported: ["header"], resource_name: "Plinth" };
-  const server = { issuer: publicUrl, authorization_endpoint: `${publicUrl}/authorize`, token_endpoint: `${publicUrl}/token`, registration_endpoint: `${publicUrl}/register`, response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] };
+  const meta = { resource, authorization_servers: [issuer], bearer_methods_supported: ["header"] };
+  const server = { issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, registration_endpoint: `${issuer}/register`, response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] };
 
   // Returns false when the path isn't part of sign-in.
   async function handle(req, res, path, query) {
-    const route = `${req.method} ${path}`;
+    const inside = under && path.startsWith(`${under}/`) ? path.slice(under.length) : under ? "" : path, route = `${req.method} ${inside}`, found = `${req.method} ${path}`;
     try {
-      if (route === "GET /.well-known/oauth-protected-resource" || route === "GET /.well-known/oauth-protected-resource/mcp") json(res, 200, meta);
-      else if (route === "GET /.well-known/oauth-authorization-server") json(res, 200, server);
+      if (found === `GET /.well-known/oauth-protected-resource${entry}` || (!hidden && found === "GET /.well-known/oauth-protected-resource")) json(res, 200, meta);
+      else if (found === `GET /.well-known/oauth-authorization-server${under}`) json(res, 200, server);
       else if (route === "POST /register") json(res, 201, register(await read(req)));
       else if (route === "POST /token") json(res, 200, exchange(new URLSearchParams(await read(req))));
       else if (route === "GET /authorize") { const p = new URLSearchParams(query), r = request(p); html(res, 200, page(p, r), r.redirect); }
@@ -114,10 +117,10 @@ button{margin-top:14px;border:0;background:light-dark(#1b1a19,#f4f2ee);color:lig
       } else return false;
     } catch (e) {
       if (!e.oauth) throw e;
-      if (path === "/authorize") html(res, e.status, `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Can't connect</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:400px;margin:15vh auto;padding:16px"><h1>Can't connect</h1><p>${esc(e.message)}</p>`);
+      if (inside === "/authorize") html(res, e.status, `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Can't connect</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:400px;margin:15vh auto;padding:16px"><h1>Can't connect</h1><p>${esc(e.message)}</p>`);
       else json(res, e.status, { error: e.oauth, error_description: e.message });
     }
     return true;
   }
-  return { handle, open: value => { const t = open(value, "access"); return t && { g: t.g ?? t.id }; }, challenge: `Bearer resource_metadata="${publicUrl}/.well-known/oauth-protected-resource/mcp"` };
+  return { handle, open: value => { const t = open(value, "access"); return t && { g: t.g ?? t.id }; }, challenge: `Bearer resource_metadata="${publicUrl}/.well-known/oauth-protected-resource${entry}"` };
 }

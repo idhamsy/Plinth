@@ -10,6 +10,7 @@ EnvironmentFile=/etc/plinth/config
 Environment=SCULTA_WORK=/srv/plinth/work
 LoadCredential=token:/etc/plinth/token
 LoadCredential=linkkey:/etc/plinth/linkkey
+LoadCredential=address:/etc/plinth/address
 ExecStart=@NODE@ /opt/plinth/app/gateway.mjs
 Restart=always
 RestartSec=2

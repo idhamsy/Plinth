@@ -16,7 +16,11 @@ const { CREDENTIALS_DIRECTORY: CREDS, SCULTA_WORK, PUBLIC_URL, PORT = "8090", MC
 const WORK = realpathSync(SCULTA_WORK), secret = n => readFileSync(join(CREDS, n), "utf8").trim();
 const TOKEN = secret("token"), KEY = secret("linkkey"), MAX_UPLOAD = 100 * 1024 * 1024;
 if (TOKEN.length < 32 || KEY.length < 32) throw Error("token and linkkey must be at least 32 characters");
-const oauth = createOAuth({ publicUrl: PUBLIC_URL, token: TOKEN, secret: KEY });
+// Optional secret part of the connector address (--secret-address). Without it, nothing here says what is running.
+const HIDDEN = (() => { try { return secret("address"); } catch { return ""; } })();
+if (HIDDEN && !/^[0-9a-f]{16,64}$/.test(HIDDEN)) throw Error("address must be 16 or more hex characters, or empty");
+const ENTRY = HIDDEN ? `/mcp/${HIDDEN}` : "/mcp";
+const oauth = createOAuth({ publicUrl: PUBLIC_URL, token: TOKEN, secret: KEY, hidden: HIDDEN });
 const INTERNAL = createHmac("sha256", KEY).update("plinth-internal").digest("hex"); // proves to mcp.mjs that a request came through here
 const hash = s => createHash("sha256").update(s).digest(), same = (a, b) => timingSafeEqual(hash(a), hash(b));
 const reply = (res, code, body, extra = {}) => { res.writeHead(code, { "content-type": "application/json", ...extra }); res.end(JSON.stringify(body) + "\n"); };
@@ -66,7 +70,7 @@ const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const html = (res, code, body, extra = {}) => { res.writeHead(code, { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-robots-tag": "noindex", "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' blob:; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", ...extra }); res.end(body); };
 const sorry = (res, code, title, t, extra) => html(res, code, `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/viewer/viewer.css"><header><h1>${title}</h1><p>${t}</p></header>`, extra);
 
-const WELCOME = `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plinth is running</title><link rel="stylesheet" href="/viewer/viewer.css"><body class="note"><header><h1>Plinth is running</h1><p>This address is for AI apps, so there's nothing to open here. Add it to your app as a connector or remote MCP server:</p><p><code class="address">${esc(`${PUBLIC_URL}/mcp`)}</code></p><p>Your app then asks you to sign in with your Plinth token. <a href="https://github.com/idhamsy/plinth#-connect-your-ai-app">See the steps for Claude, ChatGPT and other apps</a></p></header>`;
+const WELCOME = `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Nothing to open here</title><link rel="stylesheet" href="/viewer/viewer.css"><body class="note"><header><h1>Nothing to open here</h1><p>This address is for apps, not for browsers. Add it to your app as a connector or remote MCP server:</p><p><code class="address">${esc(`${PUBLIC_URL}${ENTRY}`)}</code></p><p>Your app then asks you for your access token.</p></header>`;
 
 // The in-chat view runs on the AI app's own address, so it may read these. They hold nothing without a signed link.
 const SHARED = { "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin" };
@@ -119,11 +123,13 @@ async function route(req, res) {
   if (path.startsWith("/preview/") && ["GET", "HEAD"].includes(req.method)) return preview(req, res, path, query);
   if (await oauth.handle(req, res, path, query)) return;
   const key = req.headers["x-api-key"] ?? (req.headers.authorization ?? "").replace(/^Bearer\s+/i, "");
-  const owner = same(key, TOKEN), app = !owner && path === "/mcp" ? oauth.open(key) : null;
+  const entry = same(path, ENTRY), owner = same(key, TOKEN), app = !owner && entry ? oauth.open(key) : null;
+  // With a secret address, everything else looks like there is nothing there.
+  if (HIDDEN && !entry && !(owner && path.startsWith("/files/"))) return reply(res, 404, { error: "not found" });
   // Someone opened the address in a browser. Apps don't ask for a web page, so they still get the plain answer.
-  if (!owner && !app && req.method === "GET" && ["/", "/mcp"].includes(path) && /\btext\/html\b/.test(req.headers.accept ?? "")) return html(res, 401, WELCOME, { "www-authenticate": oauth.challenge, vary: "accept" });
+  if (!owner && !app && req.method === "GET" && (HIDDEN ? same(path, ENTRY) : ["/", "/mcp"].includes(path)) && /\btext\/html\b/.test(req.headers.accept ?? "")) return html(res, 401, WELCOME, { "www-authenticate": oauth.challenge, vary: "accept" });
   if (!owner && !app) return reply(res, 401, { error: "unauthorized" }, { "www-authenticate": oauth.challenge });
-  if (path === "/mcp") return proxy(req, res, app ? app.g : "token");
+  if (entry) return proxy(req, res, app ? app.g : "token");
   if (path.startsWith("/files/") && req.method === "PUT") return upload(req, res, path);
   reply(res, 404, { error: "not found" });
 }

@@ -13,15 +13,18 @@ Usage: ./install.sh --url https://your-address [options]   (as root, or with sud
   --with-labels    also build Clipen, for labels and flat artwork (--no-labels removes the tool)
   --with-animation also build BoneDry, for moving models and walking figures (--no-animation removes the tool)
   --with-nature    also build Rootcause, for trees, rocks and landscapes (--no-nature removes the tool)
+  --secret-address    add a random part to the connector address, so others can't find the sign-in page
+  --no-secret-address go back to the plain address
   --with-blender   also install Blender, about 1 GB, for .blend and .fbx export
 U
 }
-URL='' REF='' PORT='' AUTO='' BLENDER=0 PHOTOS='' LABELS='' ANIMATION='' NATURE=''
+URL='' REF='' PORT='' AUTO='' BLENDER=0 PHOTOS='' LABELS='' ANIMATION='' NATURE='' SECRET=''
 while [ $# -gt 0 ]; do case $1 in
   --url) URL=${2:?}; shift 2;; --ref) REF=${2:?}; shift 2;; --port) PORT=${2:?}; shift 2;;
   --auto-update) AUTO=1; shift;; --no-auto-update) AUTO=0; shift;; --with-blender) BLENDER=1; shift;; --no-blender) BLENDER=0; shift;;
   --with-photos) PHOTOS=1; shift;; --no-photos) PHOTOS=0; shift;; --with-labels) LABELS=1; shift;; --no-labels) LABELS=0; shift;;
   --with-animation) ANIMATION=1; shift;; --no-animation) ANIMATION=0; shift;; --with-nature) NATURE=1; shift;; --no-nature) NATURE=0; shift;;
+  --secret-address) SECRET=1; shift;; --no-secret-address) SECRET=0; shift;;
   -h|--help) usage; exit 0;; *) echo "Unknown option: $1" >&2; usage >&2; exit 2;; esac; done
 [ "$(id -u)" = 0 ] || { echo "Run this as root." >&2; exit 1; }
 command -v apt-get >/dev/null && [ -d /run/systemd/system ] || { echo "This needs Debian or Ubuntu with systemd." >&2; exit 1; }
@@ -79,6 +82,7 @@ for f in app scripts systemd test package.json package-lock.json; do rm -rf "${R
 (cd $ROOT && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent)
 chown -R root:root $ROOT/app $ROOT/scripts $ROOT/test $ROOT/node_modules; chmod -R go-w $ROOT/app $ROOT/scripts $ROOT/test $ROOT/node_modules
 (umask 077; for s in token linkkey; do [ -s $ETC/$s ] || openssl rand -hex 32 > $ETC/$s; done)
+(umask 077; touch $ETC/address; [ "$SECRET" != 1 ] || [ -s $ETC/address ] || openssl rand -hex 12 > $ETC/address; [ "$SECRET" != 0 ] || : > $ETC/address)
 EXTRAS=; [ "$PHOTOS" != 1 ] || EXTRAS=photos; [ "$LABELS" != 1 ] || EXTRAS=${EXTRAS:+$EXTRAS,}labels
 [ "$ANIMATION" != 1 ] || EXTRAS=${EXTRAS:+$EXTRAS,}animation; [ "$NATURE" != 1 ] || EXTRAS=${EXTRAS:+$EXTRAS,}nature
 printf 'PUBLIC_URL=%s\nSCULTA_REF=%s\nPORT=%s\nMCP_PORT=9201\nNODE=%s\nEXTRAS=%s\n' "$URL" "$REF" "$PORT" "$NODE" "$EXTRAS" > $ETC/config
@@ -103,6 +107,6 @@ cat <<D
 
 Ready.
   Forward HTTPS for $URL to 127.0.0.1:$PORT
-  Connector URL:  $URL/mcp
+  Connector URL:  $URL/mcp$([ ! -s $ETC/address ] || printf '/%s' "$(cat $ETC/address)")
   Show the token: ${SUDO_USER:+sudo }cat $ETC/token
 D

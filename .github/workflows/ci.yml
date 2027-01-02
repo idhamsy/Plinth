@@ -16,7 +16,7 @@ jobs:
       matrix:
         include:
           - { sculta: latest, blender: --with-blender, extras: --with-photos --with-labels --with-animation --with-nature, os: ubuntu-24.04 }
-          - { sculta: main, blender: "", os: ubuntu-24.04 }
+          - { sculta: main, blender: "", extras: --secret-address, os: ubuntu-24.04 }
           - { sculta: latest, blender: --with-blender, extras: --with-photos --with-labels --with-animation --with-nature, os: ubuntu-24.04-arm }
     name: Sculta ${{ matrix.sculta }} ${{ matrix.blender }} ${{ matrix.extras }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -37,8 +37,10 @@ jobs:
           EXTRAS: ${{ matrix.extras }}
         run: |
           NODE=$(sudo sed -n 's/^NODE=//p' /etc/plinth/config)
-          sudo cat /etc/plinth/token | "$NODE" /opt/plinth/test/http.mjs http://127.0.0.1:8090 | tee result.txt
+          ADDRESS=$(sudo cat /etc/plinth/address)
+          sudo cat /etc/plinth/token | "$NODE" /opt/plinth/test/http.mjs "http://127.0.0.1:8090/mcp${ADDRESS:+/$ADDRESS}" | tee result.txt
           [ -z "$BLENDER" ] || grep -q 'ok   .blend export' result.txt
+          [ "$EXTRAS" = --secret-address ] && { grep -q 'ok   without the secret part' result.txt; exit; }
           [ -z "$EXTRAS" ] || { grep -q 'ok   photo of a file' result.txt && grep -q 'ok   label' result.txt && grep -q 'ok   walking figure' result.txt && grep -q 'ok   make a rock' result.txt; }
       - name: Logs
         if: failure()

@@ -408,6 +408,7 @@ curl -T part.step -H "X-API-Key: YOUR_TOKEN" https://sculta.example.com/files/pa
 | `--with-labels` | Also builds Clipen and adds `make_label`. `--no-labels` removes the tool |
 | `--with-animation` | Also builds BoneDry and adds `animate_model`. `--no-animation` removes the tool |
 | `--with-nature` | Also builds Rootcause and adds `make_scene`. `--no-nature` removes the tool |
+| `--secret-address` | Adds a random part to the connector address. `--no-secret-address` removes it. [More](#-hide-your-server) |
 | `--port PORT` | Changes the local port from 8090 |
 
 To change a setting later, or to add Blender, photos or labels, run the installer again.
@@ -474,6 +475,26 @@ sudo rm /etc/plinth/token && sudo ./install.sh
 This also signs out every app that used the sign-in page.
 
 > **Note**: Anyone with the token can use your server and its files. Don't post it in chats or commit it to a repo.
+
+### 🕶️ Hide Your Server
+
+Pages you can see without a token don't name Plinth or Sculta. To go further, add a random part to your connector address:
+
+```bash
+sudo ./install.sh --secret-address
+```
+
+The installer prints the new address, which looks like `https://sculta.example.com/mcp/3f9c1a7e5b2d4c8a9e0f1b2c`. **Add it to your AI apps again**, because the old one stops working. To see it later:
+
+```bash
+sudo cat /etc/plinth/address
+```
+
+-   **Without that part there is nothing to find**: no sign-in page, no sign-in details, just "not found".
+-   **Download, 3D and photo links keep working** and don't contain the secret part.
+-   **It is not a replacement for the token**, which you still need. It only makes your server harder to find and recognise. Someone who knows Plinth's code could still recognise it from other details.
+-   **Your domain name shows too.** Choose one that doesn't say what runs there.
+-   `--no-secret-address` goes back to the plain address.
 
 ## 🐛 Troubleshooting and Issues
 
