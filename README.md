@@ -149,7 +149,7 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
     claude mcp add --transport http zipbox https://mcp.zipbox.ai
     ```
 
-3.  **Paste this prompt** into a new chat:
+3.  **Paste this prompt** into a new chat, as it is. There's nothing to fill in: the AI replaces words such as `PREVIEW_URL` with your real address.
 
     ```text
     Deploy Plinth (https://github.com/idhamsy/plinth) on a new Zipbox box, using the Zipbox tools. Plinth runs Sculta's 3D modeling tools as a remote MCP server.
@@ -157,7 +157,7 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
     1. Check my existing boxes first. Don't change, resize or delete any of them.
     2. Ask me three questions before you start. First: "Do you want to export Blender files (.blend) or FBX? That needs Blender, which adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. If you're not sure, say no. You can add it later." Second: "Do you want any of these extras: product photos, a label maker, moving models, or nature scenes? They're small and add a few minutes to the install. You can add them later." Third: "Do you also want a secret connector address? It adds a random part, so nobody else can find the sign-in page. It works with Claude and ChatGPT, and you can switch it off later. If you're not sure, say no." Wait for my answers. Add --with-blender, --with-photos, --with-labels, --with-animation, --with-nature and --secret-address to the install command in step 5 for the ones I want.
     3. Create a new public box with tier "xs" (1 CPU, 2 GB). Its name is part of the public address, so make it random: 10 lowercase letters and digits, starting with a letter, with no words such as plinth, sculta or mcp. Tell me the name, so I can find the box later, and the hourly price it reports.
-    4. Create a preview link for port 8090 with another random label of the same kind. Keep the URL it returns. It won't answer until the install is done.
+    4. Create a preview link for port 8090 with another random label of the same kind. Keep the URL it returns: below, PREVIEW_URL means that real address, and BOX_NAME means the box's name. Never show me those two words; always write the real values. The URL won't answer until the install is done.
     5. Start this as a background command, with the URL from step 4 in place of PREVIEW_URL:
        apt-get update && apt-get install -y git && git clone https://github.com/idhamsy/plinth /opt/plinth-src && cd /opt/plinth-src && ./install.sh --url PREVIEW_URL
     6. Follow its output until it ends. It compiles Sculta, so expect 10 minutes or more with quiet stretches. Don't start it twice. If it fails, show me the error and stop.
@@ -170,9 +170,11 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
        Step 1. In the Zipbox dashboard, open the box BOX_NAME and then its terminal.
 
        Step 2. Get your connector address.
-       [If I asked for a secret address, write:] Your secret address is PREVIEW_URL/mcp/ followed by a random part that only you should see. This command prints the whole address; copy all of it:
+       Write only one of the next two versions of step 2, and not these notes about which is which.
+       Version A, if I asked for a secret address: "Run this command in the terminal. It prints one long address. Copy all of it: that is what you add to your AI app." Then the command:
        echo "PREVIEW_URL/mcp/$(cat /etc/plinth/address)"
-       [Otherwise, write:] Your connector address is PREVIEW_URL/mcp
+       Version B, if I didn't: "Copy this address, which you'll add to your AI app:" Then, in its own code box:
+       PREVIEW_URL/mcp
 
        Step 3. Get your token (your password for this server):
        cat /etc/plinth/token
