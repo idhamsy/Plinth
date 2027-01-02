@@ -162,23 +162,39 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
        apt-get update && apt-get install -y git && git clone https://github.com/idhamsy/plinth /opt/plinth-src && cd /opt/plinth-src && ./install.sh --url PREVIEW_URL
     6. Follow its output until it ends. It compiles Sculta, so expect 10 minutes or more with quiet stretches. Don't start it twice. If it fails, show me the error and stop.
     7. Check that PREVIEW_URL/health answers {"ok":true}, that PREVIEW_URL/mcp answers 401 without a token (404 if I asked for a secret address), and that the services plinth-mcp and plinth-gateway are active.
-    8. Don't print or read the token in this chat. Tell me to open the box's terminal in the Zipbox dashboard and run: cat /etc/plinth/token
-    9. Finish with the connector URL (PREVIEW_URL/mcp). If I asked for a secret address, don't read or print /etc/plinth/address. Tell me to get the URL in the box's terminal with: echo "PREVIEW_URL/mcp/$(cat /etc/plinth/address)" (with the real URL filled in). Then point me to the "Connect Your AI App" section of https://github.com/idhamsy/plinth, which has the steps for Claude, ChatGPT and other apps.
+    8. Never read, print or run anything that shows /etc/plinth/token or /etc/plinth/address. I get those myself.
+    9. End your reply with the steps below, all of them, with PREVIEW_URL and BOX_NAME replaced by the real ones. Put each command in its own code box. Don't shorten them or replace them with a link.
+
+       Finish setting up. Keep what these commands show to yourself, and don't paste it into a chat.
+
+       Step 1. In the Zipbox dashboard, open the box BOX_NAME and then its terminal.
+
+       Step 2. Get your connector address.
+       [If I asked for a secret address, write:] Your secret address is PREVIEW_URL/mcp/ followed by a random part that only you should see. This command prints the whole address; copy all of it:
+       echo "PREVIEW_URL/mcp/$(cat /etc/plinth/address)"
+       [Otherwise, write:] Your connector address is PREVIEW_URL/mcp
+
+       Step 3. Get your token (your password for this server):
+       cat /etc/plinth/token
+
+       Step 4. In Claude, open Settings, then Connectors, add a custom connector, paste the address from step 2, choose OAuth, and paste the token on the page that opens. For ChatGPT and other apps, see "Connect Your AI App" at https://github.com/idhamsy/plinth
+
+       Step 5. Start a new chat and ask: "List my saved projects." An empty list means it works.
     ```
 
-4.  **Get your token** in the box's terminal in the Zipbox dashboard:
+4.  **Follow the steps your AI shows at the end.** You'll run one or two commands in the box's terminal to get your connector address and your token, then add them to your AI app. The same steps are under [Connect Your AI App](#-connect-your-ai-app).
 
-    ```bash
-    cat /etc/plinth/token
-    ```
-
-    **If you asked for a secret address**, get it there too, using the address your AI showed you in front:
+    With a **secret address**, your connector address is the long line printed by this command, not the shorter one your AI knows:
 
     ```bash
     echo "https://YOUR-BOX-ADDRESS/mcp/$(cat /etc/plinth/address)"
     ```
 
-    Then [connect your AI app](#-connect-your-ai-app). Don't paste the token or the secret address into a chat.
+    And your token:
+
+    ```bash
+    cat /etc/plinth/token
+    ```
 
 > **Note**: A running box costs money until you pause or delete it, and pausing takes the connector offline. Want weekly updates? Add `--auto-update` to the install command in the prompt.
 
