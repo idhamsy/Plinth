@@ -11,14 +11,17 @@ Usage: ./install.sh --url https://your-address [options]   (as root, or with sud
   --no-auto-update turn that off
   --with-photos    also build Jolteon, for studio photos of your models (--no-photos removes the tool)
   --with-labels    also build Clipen, for labels and flat artwork (--no-labels removes the tool)
+  --with-animation also build BoneDry, for moving models and walking figures (--no-animation removes the tool)
+  --with-nature    also build Rootcause, for trees, rocks and landscapes (--no-nature removes the tool)
   --with-blender   also install Blender, about 1 GB, for .blend and .fbx export
 U
 }
-URL='' REF='' PORT='' AUTO='' BLENDER=0 PHOTOS='' LABELS=''
+URL='' REF='' PORT='' AUTO='' BLENDER=0 PHOTOS='' LABELS='' ANIMATION='' NATURE=''
 while [ $# -gt 0 ]; do case $1 in
   --url) URL=${2:?}; shift 2;; --ref) REF=${2:?}; shift 2;; --port) PORT=${2:?}; shift 2;;
   --auto-update) AUTO=1; shift;; --no-auto-update) AUTO=0; shift;; --with-blender) BLENDER=1; shift;; --no-blender) BLENDER=0; shift;;
   --with-photos) PHOTOS=1; shift;; --no-photos) PHOTOS=0; shift;; --with-labels) LABELS=1; shift;; --no-labels) LABELS=0; shift;;
+  --with-animation) ANIMATION=1; shift;; --no-animation) ANIMATION=0; shift;; --with-nature) NATURE=1; shift;; --no-nature) NATURE=0; shift;;
   -h|--help) usage; exit 0;; *) echo "Unknown option: $1" >&2; usage >&2; exit 2;; esac; done
 [ "$(id -u)" = 0 ] || { echo "Run this as root." >&2; exit 1; }
 command -v apt-get >/dev/null && [ -d /run/systemd/system ] || { echo "This needs Debian or Ubuntu with systemd." >&2; exit 1; }
@@ -29,6 +32,7 @@ if [ -f $ETC/config ]; then
   saved() { sed -n "s/^$1=//p" $ETC/config; }
   URL=${URL:-$(saved PUBLIC_URL)}; REF=${REF:-$(saved SCULTA_REF)}; PORT=${PORT:-$(saved PORT)}
   case ",$(saved EXTRAS)," in *,photos,*) PHOTOS=${PHOTOS:-1};; esac; case ",$(saved EXTRAS)," in *,labels,*) LABELS=${LABELS:-1};; esac
+  case ",$(saved EXTRAS)," in *,animation,*) ANIMATION=${ANIMATION:-1};; esac; case ",$(saved EXTRAS)," in *,nature,*) NATURE=${NATURE:-1};; esac
 fi
 REF=${REF:-latest}; PORT=${PORT:-8090}; URL=${URL%/}; URL=${URL%/mcp}
 [[ $URL =~ ^https?://[A-Za-z0-9.:-]+$ ]] || { echo "Give --url, for example https://sculta.example.com" >&2; exit 2; }
@@ -76,6 +80,7 @@ for f in app scripts systemd test package.json package-lock.json; do rm -rf "${R
 chown -R root:root $ROOT/app $ROOT/scripts $ROOT/test $ROOT/node_modules; chmod -R go-w $ROOT/app $ROOT/scripts $ROOT/test $ROOT/node_modules
 (umask 077; for s in token linkkey; do [ -s $ETC/$s ] || openssl rand -hex 32 > $ETC/$s; done)
 EXTRAS=; [ "$PHOTOS" != 1 ] || EXTRAS=photos; [ "$LABELS" != 1 ] || EXTRAS=${EXTRAS:+$EXTRAS,}labels
+[ "$ANIMATION" != 1 ] || EXTRAS=${EXTRAS:+$EXTRAS,}animation; [ "$NATURE" != 1 ] || EXTRAS=${EXTRAS:+$EXTRAS,}nature
 printf 'PUBLIC_URL=%s\nSCULTA_REF=%s\nPORT=%s\nMCP_PORT=9201\nNODE=%s\nEXTRAS=%s\n' "$URL" "$REF" "$PORT" "$NODE" "$EXTRAS" > $ETC/config
 for u in $ROOT/systemd/*.service $ROOT/systemd/*.timer; do sed -e "s#@NODE@#$NODE#g" -e "/@SANDBOX@/{r $ROOT/systemd/sandbox.conf" -e "d}" "$u" > /etc/systemd/system/"$(basename "$u")"; done
 cp -r $ROOT/systemd/*.d /etc/systemd/system/

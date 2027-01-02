@@ -38,7 +38,7 @@ export const createOpenFile = ({ work, confine }) => async (modeler, path) => {
   return rel;
 };
 
-export function createPreviews({ work, sign, publicUrl, newModeler, openFile, inTurn }) {
+export function createPreviews({ work, confine, sign, publicUrl, newModeler, openFile, inTurn }) {
   const HOME = join(work, ".previews"), ids = () => { try { return readdirSync(HOME); } catch { return []; } };
   const age = id => { try { return Date.now() - statSync(join(HOME, id)).mtimeMs; } catch { return Infinity; } };
   const drop = id => rmSync(join(HOME, id), { recursive: true, force: true });
@@ -50,8 +50,33 @@ export function createPreviews({ work, sign, publicUrl, newModeler, openFile, in
   setInterval(() => ids().forEach(id => age(id) > LIFE * 1000 && drop(id)), 600_000).unref();
   const call = async (modeler, name, args) => { const r = await modeler.ask("tools/call", { name, arguments: args }); if (r.error) throw Error(r.error.message); return r.result; };
 
+  // Shows a GLB exactly as it is, movement and textures included. Sculta would keep neither.
+  function fromGlb(bytes, title) {
+    const id = randomBytes(12).toString("hex"), exp = Math.floor(Date.now() / 1000) + LIFE;
+    clean(); mkdirSync(join(HOME, id), { recursive: true }); writeFileSync(join(HOME, id, "model.glb"), bytes); writeFileSync(join(HOME, id, "title.txt"), title.slice(0, 80));
+    return `${publicUrl}/preview/${exp}/${sign(signedText(exp, id))}/${id}/`;
+  }
+  // A GLB file that moves or has textures of its own.
+  function lively(path) {
+    const file = confine(path), info = statSync(file, { throwIfNoEntry: false });
+    if (!info?.isFile() || info.size > 60 * 1024 * 1024 || info.size < 20) return null;
+    const bytes = readFileSync(file), size = bytes.readUInt32LE(12);
+    if (bytes.readUInt32LE(0) !== 0x46546c67 || size > 8 * 1024 * 1024) return null;
+    try { const j = JSON.parse(bytes.subarray(20, 20 + size)); return j.animations?.length || j.images?.length ? bytes : null; } catch { return null; }
+  }
+
   // A file needs a Sculta program of its own, so those wait their turn.
-  return (args, scene) => args.path === undefined ? preview(args, scene) : inTurn(() => preview(args, scene));
+  const show = async (args, scene) => {
+    if (typeof args.path === "string" && /\.glb$/i.test(args.path)) {
+      const bytes = lively(args.path);
+      if (bytes) {
+        const name = String(args.title ?? "").trim().slice(0, 80) || args.path.replace(/^.*\//, "").replace(/\.\w+$/, ""), link = fromGlb(bytes, name);
+        return Object.assign([{ type: "text", text: `${link}\n\n3D view of '${name}'. Give the user this link: it opens in any browser for up to 24 hours, and plays any movement. Anyone with the link can see this model.` }], { structured: { link, title: name } });
+      }
+    }
+    return args.path === undefined ? preview(args, scene) : inTurn(() => preview(args, scene));
+  };
+  return Object.assign(show, { fromGlb });
 
   async function preview({ title, path }, scene) {
     if (title !== undefined && (typeof title !== "string" || title.length > 80)) throw Error("titles can have up to 80 characters");

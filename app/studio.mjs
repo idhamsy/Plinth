@@ -78,7 +78,7 @@ const linear = h => `(${[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255
 const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
 const sizeOf = png => png.length > 33 && png.toString("latin1", 12, 16) === "IHDR" ? [png.readUInt32BE(16), png.readUInt32BE(20)] : [0, 0];
 async function picture(png) {
-  const [w, h] = sizeOf(png); if (!w || w * h > 1_000_000) return [];
+  const [w, h] = sizeOf(png); if (!w || w * h > 1_100_000) return [];
   const data = [], keep = [];
   for (let i = 8; i + 12 <= png.length;) { const size = png.readUInt32BE(i), type = png.toString("latin1", i + 4, i + 8), body = png.subarray(i + 8, i + 8 + size); if (type === "IDAT") data.push(body); else if (type === "IHDR") keep.push([type, body]); i += size + 12; }
   const chunk = ([type, body]) => { const b = Buffer.alloc(body.length + 12); b.writeUInt32BE(body.length, 0); b.write(type, 4, "latin1"); body.copy(b, 8); let c = 0xffffffff; for (const x of b.subarray(4, -4)) c = CRC[(c ^ x) & 255] ^ (c >>> 8); b.writeUInt32BE((c ^ 0xffffffff) >>> 0, b.length - 4); return b; };
@@ -105,7 +105,7 @@ function plainDxf(dxf, unit) {
 
 // Read a GLB and write a clean one: one description, one block of data, no private notes (Jolteon follows file paths in
 // those) and no links to other files. Nothing else from the original reaches Jolteon.
-function openGlb(bytes) {
+export function openGlb(bytes) {
   const bad = why => { throw Error(`this GLB can't be used: ${why}`); };
   if (bytes.length < 20 || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length) bad("it's damaged or not a GLB");
   const chunks = []; for (let i = 12; i < bytes.length;) { if (i + 8 > bytes.length) bad("it's damaged"); const size = bytes.readUInt32LE(i), next = i + 8 + size; if (next > bytes.length) bad("it's damaged"); chunks.push([bytes.readUInt32LE(i + 4), bytes.subarray(i + 8, next)]); i = next; }
@@ -165,8 +165,8 @@ export function createStudio({ work, confine, link, newModeler, openFile, inTurn
   setInterval(clean, 600_000).unref();
 
   // Runs with low priority, a memory limit and a time limit, and gets its script on stdin.
-  const run = (bin, args, script, { seconds, nice }) => new Promise((done, fail) => {
-    const p = spawn("prlimit", ["--as=1500000000", "--core=0", "nice", "-n", String(nice), bin, ...args], { cwd: work, env, stdio: ["pipe", "pipe", "pipe"] }); let out = "", late = false;
+  const run = (bin, args, script, { seconds, nice, cwd = work }) => new Promise((done, fail) => {
+    const p = spawn("prlimit", ["--as=1500000000", "--core=0", "nice", "-n", String(nice), bin, ...args], { cwd, env, stdio: ["pipe", "pipe", "pipe"] }); let out = "", late = false;
     const timer = setTimeout(() => { late = true; p.kill("SIGKILL"); }, seconds * 1000), add = d => { if (out.length < 20_000) out += d; };
     p.stdin.on("error", () => {}); p.stdout.on("data", add); p.stderr.on("data", add); p.on("error", e => { clearTimeout(timer); fail(e); });
     p.on("close", code => { clearTimeout(timer); late ? fail(Error("TIME")) : done({ code, out: out.trim() }); }); p.stdin.end(script);
@@ -182,7 +182,7 @@ export function createStudio({ work, confine, link, newModeler, openFile, inTurn
   const taken = new Set();
   function freeName(name, other, ends) {
     // Both the name asked for and the one used instead come from outside, so both are cleaned.
-    const tidy = s => [...String(s).normalize("NFKC").toLowerCase().replace(/\.(png|svg|pdf|dxf)$/, "").replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "")].slice(0, 60).join("");
+    const tidy = s => [...String(s).normalize("NFKC").toLowerCase().replace(/\.(png|svg|pdf|dxf|glb)$/, "").replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "")].slice(0, 60).join("");
     const short = tidy(name ?? other) || tidy(other) || "file";
     for (let i = 1; ; i++) { const n = i === 1 ? short : `${short}-${i}`; if (ends.every(e => !taken.has(n + e) && !statSync(join(work, n + e), { throwIfNoEntry: false }))) { ends.forEach(e => taken.add(n + e)); return n; } }
   }
@@ -313,5 +313,6 @@ ${band ? `band = rect(${n(w)}, ${n(b[1] - b[0])}, at=(0,${n(b[0])})) | fill("${i
       return [{ type: "text", text: `${ends.map(e => `${e.slice(1).toUpperCase()}: ${link(name + e, 3600)}`).join("\n")}\n\nSaved as '${name}' at ${aw} x ${ah} ${unit}. Give the user the links they need (valid for 1 hour; file_link makes new ones): PDF for a print shop, SVG for editing or vinyl, DXF for laser cutting.${/\bfont\s*\(/.test(script.replaceAll('font("@font")', "")) ? " IMPORTANT: with fonts other than @font, letters can be missing without any error, often accented ones. Compare every letter in the picture with the text, and tell the user if any is gone." : ""}\n\nScript, for changes (send it as 'script'):\n${script}` }, ...await picture(image)];
     } finally { rmSync(join(work, tmp), { recursive: true, force: true }); if (name) ends.forEach(e => taken.delete(name + e)); }
   }
-  return { tools: [...(on("photos") ? [PHOTO] : []), ...(on("labels") ? [LABEL] : [])], own: { ...(on("photos") ? { render_photo: photo } : {}), ...(on("labels") ? { make_label: a => oneLabel(() => label(a)) } : {}) } };
+  const release = (base, ends) => ends.forEach(e => taken.delete(base + e));
+  return { model, kit: { run, freeName, release, place, picture, on, bins }, tools: [...(on("photos") ? [PHOTO] : []), ...(on("labels") ? [LABEL] : [])], own: { ...(on("photos") ? { render_photo: photo } : {}), ...(on("labels") ? { make_label: a => oneLabel(() => label(a)) } : {}) } };
 }

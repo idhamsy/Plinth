@@ -32,8 +32,11 @@ const start = url => {
     // Everything is drawn at a radius of 1, so tiny screws and houses behave the same.
     const k = 1 / R, whole = new T.Group(); g.scene.position.copy(mid).negate(); whole.add(g.scene); whole.scale.setScalar(k); scene.add(whole);
     const ink = new T.LineBasicMaterial({ color: 0x1b1a19, transparent: true, opacity: .55 }); let tris = 0;
-    g.scene.traverse(o => { if (o.isMesh) { const n = (o.geometry.index ?? o.geometry.attributes.position).count / 3; tris += n; o.material.polygonOffset = true; o.material.polygonOffsetFactor = 1; o.material.polygonOffsetUnits = 1; } });
-    if (tris < 60000) { const meshes = []; g.scene.traverse(o => o.isMesh && meshes.push(o)); for (const m of meshes) m.add(new T.LineSegments(new T.EdgesGeometry(m.geometry, 28), ink)); }
+    g.scene.traverse(o => { if (o.isSkinnedMesh) o.frustumCulled = false; if (o.isMesh) { const n = (o.geometry.index ?? o.geometry.attributes.position).count / 3; tris += n; o.material.polygonOffset = true; o.material.polygonOffsetFactor = 1; o.material.polygonOffsetUnits = 1; } });
+    // Leaves, bark and ground are matte. The bright reflections that suit metal would wash them out.
+    const painted = !!g.parser.json.images?.length;
+    if (painted) { gl.toneMapping = T.NoToneMapping; g.scene.traverse(o => { if (o.isMesh) o.material.envMapIntensity = .35; }); scene.add(new T.HemisphereLight(0xffffff, 0x777066, .55)); }
+    if (tris < 60000 && !painted) { const meshes = []; g.scene.traverse(o => o.isMesh && !o.isSkinnedMesh && meshes.push(o)); for (const m of meshes) m.add(new T.LineSegments(new T.EdgesGeometry(m.geometry, 28), ink)); }
 
     const unit = g.parser.json.asset?.extras?.sculta_unit, per = { m: 1, cm: 100, mm: 1000, um: 1e6, in: 1 / .0254, ft: 1 / .3048 };
     const u = per[unit] ? unit : Math.max(real.x, real.y, real.z) < 1 ? "mm" : "m", say = v => `${Number((v * per[u]).toPrecision(4))}`;
@@ -57,6 +60,14 @@ const start = url => {
     ctl.minDistance = 1.1; ctl.maxDistance = 30; ctl.addEventListener("change", () => { if (!moving && now) { now = ""; mark(); } ask(); });
     const size = new ResizeObserver(() => { const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); now ? go(now) : ask(); });
     size.observe(view.parentElement); shade.tell = tint; tint();
+    // Movement starts by itself, unless the device asks for less motion.
+    if (g.animations?.length) {
+      const mixer = new T.AnimationMixer(g.scene), clock = new T.Clock(), play = $("play"); let on = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      for (const clip of g.animations) mixer.clipAction(clip).play(); mixer.update(0);
+      const tick = () => { if (!on) return; mixer.update(Math.min(clock.getDelta(), .1)); ask(); requestAnimationFrame(tick); };
+      const set = v => { on = v; play.textContent = on ? "Pause" : "Play"; play.setAttribute("aria-pressed", on); if (on) { clock.getDelta(); tick(); } };
+      play.hidden = false; play.addEventListener("click", () => set(!on)); set(on);
+    }
     $("views").addEventListener("click", e => e.target.dataset.v && go(e.target.dataset.v));
     $("dims").addEventListener("click", e => { dims.visible = !dims.visible; e.target.setAttribute("aria-pressed", dims.visible); $("tags").hidden = !dims.visible; ask(); });
     view.addEventListener("keydown", e => { const s = new T.Spherical().setFromVector3(cam.position.clone().sub(ctl.target)), k = e.key;

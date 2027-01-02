@@ -1,4 +1,6 @@
 [
   { "extra": "photos", "name": "jolteon", "repo": "https://github.com/wrong-nebula/jolteon", "rev": "69f0825a118a519257e09b38261cd80d39f4ec34", "package": "jolteon-cli", "bin": "jolteon" },
-  { "extra": "labels", "name": "clipen", "repo": "https://github.com/wrong-nebula/clipen", "rev": "c9d92b14ae34c35ffd7d5f10842fd93a5d9d482a", "package": "clipen-cli", "bin": "clipen" }
+  { "extra": "labels", "name": "clipen", "repo": "https://github.com/wrong-nebula/clipen", "rev": "c9d92b14ae34c35ffd7d5f10842fd93a5d9d482a", "package": "clipen-cli", "bin": "clipen" },
+  { "extra": "animation", "name": "bonedry", "repo": "https://github.com/wrong-nebula/bonedry", "rev": "d9e347466d24891163e0ead9c23fe6a5d262b4a3", "package": "bonedry-cli", "bin": "bonedry" },
+  { "extra": "nature", "name": "rootcause", "repo": "https://github.com/wrong-nebula/rootcause", "rev": "3c993c50bb1ac86576d937660b1fc7a65131b9a1", "package": "rootcause-cli", "bin": "rootcause" }
 ]

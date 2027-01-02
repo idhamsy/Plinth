@@ -55,6 +55,17 @@ export async function checks(client) {
     r = await call("make_label", { title: "../../t_out", width_mm: 40, height_mm: 20, name: "!" }); ok("label names can't leave the work folder", !r.bad && /Saved as 't_out-label'/.test(r.text), r.text);
     r = await Promise.all([{ script: 'font("/etc/passwd")' }, { script: "a = load('../x.svg')" }, { title: "瓶", width_mm: 50, height_mm: 50 }, { title: 'a") | b("', width_mm: 50, height_mm: 50 }].map(x => call("make_label", x))); ok("label scripts can't leave the work folder", r.every(x => x.bad), JSON.stringify(r));
   } else console.log(" skip  make_label");
+  // Optional extras: --with-animation and --with-nature
+  if (names.includes("animate_model")) {
+    await call("eval", { code: 'pl = box(30,20,2,z0=10)' });
+    r = await call("animate_model", { action: "swing", part: "pl", name: "t_swing" }); ok("open a lid", !r.bad && /\/preview\//.test(r.text) && /t_swing[\w-]*\.glb/.test(r.text), r.text);
+    r = await call("animate_model", { action: "walk", name: "t_walk", target: "unity" }); ok("walking figure", !r.bad && r.image && /t_walk[\w-]*\.unity\.glb/.test(r.text), r.text);
+    r = await Promise.all([{ script: 'a = load("/etc/passwd")' }, { script: 'a = load("../x.glb")' }, { script: 'a = load("t_plate.glb")' }, { action: "spin", part: "nope" }, { path: "/etc/x.glb" }].map(x => call("animate_model", x))); ok("animation scripts can't reach other files", r.every(x => x.bad), JSON.stringify(r));
+  } else console.log(" skip  animate_model");
+  if (names.includes("make_scene")) {
+    r = await call("make_scene", { kind: "rock", size_m: 1, name: "t_rock" }); ok("make a rock", !r.bad && r.image && /t_rock[\w-]*\.glb/.test(r.text), r.text);
+    r = await Promise.all([{ script: 'h = import_heightmap(path="/etc/passwd")' }, { script: 'h = import_heightmap(path="../x.asc")' }, { kind: "tree", species: 'a") | rock("' }].map(x => call("make_scene", x))); ok("scene scripts can't reach other files", r.every(x => x.bad), JSON.stringify(r));
+  } else console.log(" skip  make_scene");
   // These servers are optional: a Sculta version may not have them.
   const has = async (name, args, good) => { if (!names.includes(name)) return console.log(` skip  ${name}`); const x = await call(name, args); ok(name, good(x), x.text); };
   await has("cad_inspect_step", { input: "t_plate.step" }, x => !x.bad);

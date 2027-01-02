@@ -67,6 +67,8 @@ Sculta's MCP servers only work on the computer they run on. That's fine for a co
 - **Uploads**: Bring your own STEP or mesh files, up to 100 MB
 - **Product Photos** (optional): Get a studio-style picture of your model, with glass and liquids handled for you
 - **Labels and Stickers** (optional): Design one by chat and get PDF, SVG and DXF files at real size
+- **Movement** (optional): Open a lid, spin a wheel or make a figure walk, and play it in the 3D view
+- **Nature** (optional): Make trees, rocks and small landscapes for games and scenes
 - **Many Formats**: GLB, STEP, STL, 3MF, OBJ, SVG, PNG and more. `.blend` and `.fbx` need Blender, which is optional
 
 ### 🔄 Safe Updates
@@ -113,6 +115,8 @@ Plinth adds its own tools on top:
 | `trash` | Move a file or project to the trash, or bring it back |
 | `render_photo` (optional) | Make a realistic photo of a model, with [Jolteon](https://github.com/wrong-nebula/jolteon) |
 | `make_label` (optional) | Design a label, sticker or sign, with [Clipen](https://github.com/wrong-nebula/clipen) |
+| `animate_model` (optional) | Make a model move, or a figure walk, with [BoneDry](https://github.com/wrong-nebula/bonedry) |
+| `make_scene` (optional) | Make a tree, rock or landscape, with [Rootcause](https://github.com/wrong-nebula/rootcause) |
 
 ## 🚀 Quick Start
 
@@ -151,7 +155,7 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
     Deploy Plinth (https://github.com/idhamsy/plinth) on a new Zipbox box, using the Zipbox tools. Plinth runs Sculta's 3D modeling tools as a remote MCP server.
 
     1. Check my existing boxes first. Don't change, resize or delete any of them.
-    2. Ask me two questions before you start. First: "Do you want to export Blender files (.blend) or FBX? That needs Blender, which adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. If you're not sure, say no. You can add it later." Second: "Do you want product photos of your models, a label maker, or both? They're small and add a few minutes to the install. You can add them later." Wait for my answers. Add --with-blender, --with-photos and --with-labels to the install command in step 5 for the ones I want.
+    2. Ask me two questions before you start. First: "Do you want to export Blender files (.blend) or FBX? That needs Blender, which adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. If you're not sure, say no. You can add it later." Second: "Do you want any of these extras: product photos, a label maker, moving models, or nature scenes? They're small and add a few minutes to the install. You can add them later." Wait for my answers. Add --with-blender, --with-photos, --with-labels, --with-animation and --with-nature to the install command in step 5 for the ones I want.
     3. Create a new public box named "plinth" with tier "xs" (1 CPU, 2 GB). If I already have a box with that name, ask me for another name. Tell me the hourly price it reports.
     4. Create a preview link for port 8090 with the label "mcp". Keep the URL it returns. It won't answer until the install is done.
     5. Start this as a background command, with the URL from step 4 in place of PREVIEW_URL:
@@ -172,10 +176,10 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
 On my Zipbox box "plinth", run `old=$(cat /opt/plinth/current/VERSION); plinth-update; echo "was $old, now $(cat /opt/plinth/current/VERSION)"` as a background command and follow it until it ends. It can take 10 minutes or more, and it clears open Sculta scenes. Then tell me the old and new Sculta versions. If it fails, show me the error and check that plinth-mcp is still active.
 ```
 
-**To add product photos and labels later**, paste this. It also updates Plinth itself, and keeps your address, token, files and projects:
+**To add the extras later**, paste this. It also updates Plinth itself, and keeps your address, token, files and projects:
 
 ```text
-On my Zipbox box "plinth", update Plinth and add product photos and labels. Run this as a background command and follow it until it ends: cd /opt/plinth-src && git pull && ./install.sh --with-photos --with-labels. It can take a few minutes, or 10 or more if Sculta also has a new version, and it clears open Sculta scenes. Don't print the token. If it fails, show me the error and stop. Then check that plinth-mcp and plinth-gateway are active, and remind me to reconnect the connector and start a new chat so the new tools show up.
+On my Zipbox box "plinth", update Plinth and add product photos, labels, moving models and nature scenes. Run this as a background command and follow it until it ends: cd /opt/plinth-src && git pull && ./install.sh --with-photos --with-labels --with-animation --with-nature. It can take a few minutes, or 10 or more if Sculta also has a new version, and it clears open Sculta scenes. Don't print the token. If it fails, show me the error and stop. Then check that plinth-mcp and plinth-gateway are active, and remind me to reconnect the connector and start a new chat so the new tools show up.
 ```
 
 ### 📦 Install It Yourself
@@ -195,6 +199,8 @@ On my Zipbox box "plinth", update Plinth and add product photos and labels. Run 
     |---|---|---|
     | Product photos of your models | `--with-photos` | Small, adds a few minutes |
     | Labels, stickers and signs | `--with-labels` | Small, adds a few minutes |
+    | Moving models and walking figures | `--with-animation` | Small, adds a few minutes |
+    | Trees, rocks and landscapes | `--with-nature` | Small, adds a few minutes |
     | `.blend` and `.fbx` export | `--with-blender` | About 1 GB |
 
     **Not sure about Blender?** Skip it. Everything else, including GLB, STEP, STL, 3MF and previews, works without it.
@@ -216,7 +222,7 @@ On my Zipbox box "plinth", update Plinth and add product photos and labels. Run 
     With everything:
 
     ```bash
-    sudo ./install.sh --url https://sculta.example.com --with-photos --with-labels --with-blender
+    sudo ./install.sh --url https://sculta.example.com --with-photos --with-labels --with-animation --with-nature --with-blender
     ```
 
 4.  **Forward HTTPS** to port 8090 on the VM itself:
@@ -347,6 +353,27 @@ Needs `--with-labels` when installing.
 -   **The built-in font covers Latin letters**, with accents. You can upload your own `.ttf` font, but Clipen leaves out some letters in many fonts, so compare the preview with your text.
 -   **Check a test piece first**, before printing or cutting many.
 
+### 🎬 Make Things Move
+
+Needs `--with-animation` when installing.
+
+> *"Make the lid of this box open and close, together with its knob."*
+
+-   **Your model keeps its colours.** It can turn around, and named parts can spin, swing or slide. Parts must be separate in the model.
+-   **Walking figures** are simple mannequins, useful for planning scenes and testing games, not finished characters.
+-   **You get an animated GLB and a link** where it plays, with a pause button. For walking figures and custom scripts, ask for Unity, Unreal or Godot and you also get a file for it.
+-   **No MP4 or FBX.** We haven't opened the files in the game engines themselves, so try one before relying on it.
+
+### 🌳 Make Nature Scenes
+
+Needs `--with-nature` when installing.
+
+> *"Make an autumn Japanese maple for my game."*
+
+-   **Trees** of over a hundred species, **rocks**, and small **landscapes** from rainforest to tundra.
+-   **The same seed gives the same result.** Change it for a different one.
+-   **You get a GLB file**, a preview picture and a 3D link.
+
 ### 💾 Save a Project and Continue Later
 
 An exported file is like a printed photo: you can use it, but the steps that made it are gone. A saved project keeps those steps, so the model stays easy to change.
@@ -379,6 +406,8 @@ curl -T part.step -H "X-API-Key: YOUR_TOKEN" https://sculta.example.com/files/pa
 | `--with-blender` | Also installs Blender, about 1 GB. Only needed for `.blend` and `.fbx` export |
 | `--with-photos` | Also builds Jolteon and adds `render_photo`. `--no-photos` removes the tool |
 | `--with-labels` | Also builds Clipen and adds `make_label`. `--no-labels` removes the tool |
+| `--with-animation` | Also builds BoneDry and adds `animate_model`. `--no-animation` removes the tool |
+| `--with-nature` | Also builds Rootcause and adds `make_scene`. `--no-nature` removes the tool |
 | `--port PORT` | Changes the local port from 8090 |
 
 To change a setting later, or to add Blender, photos or labels, run the installer again.
@@ -428,6 +457,7 @@ Your AI app ─ HTTPS ─> your proxy ──> gateway.mjs ───────�
 
 -   **From the internet**, people can reach only the sign-in page, and working download and 3D links, without your token.
 -   **The AI can use only the work folder.** The tools refuse every other path.
+-   **BoneDry and Rootcause run in an empty folder of their own,** deleted after each job, and their scripts can't point outside it.
 -   **Jolteon and Clipen can't be limited to a folder by themselves,** so Plinth does it. It picks where they save, refuses scripts that point outside the work folder, and gives Jolteon a cleaned copy of each model. They also run with memory and time limits.
 -   **The services have no root rights and no internet access.** They can write only to the work folder and their own temporary files.
 -   **New Sculta versions are built and tested in throwaway sandboxes** that can't see your token or files. Once a version is installed, it can read and change the files in the work folder, because that's its job. Automatic updates mean trusting new Sculta releases without checking them yourself.
@@ -477,7 +507,7 @@ If you find Plinth useful, please consider:
 ## 🙏 Credits
 
 -   **[Sculta](https://github.com/wrong-nebula/sculta)** (MIT) does all the 3D work. Plinth is only the base it stands on.
--   **[Jolteon](https://github.com/wrong-nebula/jolteon)** (MIT) makes the photos and **[Clipen](https://github.com/wrong-nebula/clipen)** (MIT or Apache 2.0) the labels. Both are by Sculta's author.
+-   **[Jolteon](https://github.com/wrong-nebula/jolteon)** (MIT) makes the photos and **[Clipen](https://github.com/wrong-nebula/clipen)** (MIT or Apache 2.0) the labels. All by Sculta's author, as are **[BoneDry](https://github.com/wrong-nebula/bonedry)** (MIT) for movement and **[Rootcause](https://github.com/wrong-nebula/rootcause)** (MIT) for nature.
 -   **[Barlow](https://github.com/jpt/barlow)** (SIL Open Font License) is the label font. A slightly changed copy is in [`app/fonts`](app/fonts).
 -   **[supergateway](https://github.com/supercorp-ai/supergateway)** (MIT) connected Sculta to the web in Plinth's first version. Plinth now uses its own bridge, [`app/mcp.mjs`](app/mcp.mjs), which keeps one scene per chat.
 -   **[three.js](https://threejs.org)** (MIT) draws the 3D view. A copy is included in [`app/viewer`](app/viewer), so the page loads nothing from other sites.

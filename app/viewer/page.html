@@ -8,7 +8,7 @@
 <header><h1 id="title">@TITLE@</h1><p id="size">Loading the model…</p></header>
 <main><canvas id="view" tabindex="0" aria-label="3D model. Arrow keys rotate, plus and minus zoom."></canvas><div id="tags" aria-hidden="true"></div></main>
 <footer>
-<div id="views" role="group" aria-label="Camera view"><button data-v="angle">Angled</button><button data-v="front">Front</button><button data-v="right">Side</button><button data-v="top">Top</button><button id="dims" aria-pressed="true">Size</button></div>
+<div id="views" role="group" aria-label="Camera view"><button data-v="angle">Angled</button><button data-v="front">Front</button><button data-v="right">Side</button><button data-v="top">Top</button><button id="dims" aria-pressed="true">Size</button><button id="play" aria-pressed="true" hidden>Pause</button></div>
 <div id="do"><a id="ar" class="main" hidden>View in your room</a><button id="full" hidden>Full screen</button><button id="open" class="main" hidden>Open page</button><details id="get"><summary>Download</summary><ul>@FILES@</ul></details></div>
 </footer>
 <script src="/viewer/three.min.js"></script><script src="/viewer/OrbitControls.js"></script><script src="/viewer/GLTFLoader.js"></script><script src="/viewer/viewer.js"></script>
