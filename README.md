@@ -155,15 +155,15 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
     Deploy Plinth (https://github.com/idhamsy/plinth) on a new Zipbox box, using the Zipbox tools. Plinth runs Sculta's 3D modeling tools as a remote MCP server.
 
     1. Check my existing boxes first. Don't change, resize or delete any of them.
-    2. Ask me two questions before you start. First: "Do you want to export Blender files (.blend) or FBX? That needs Blender, which adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. If you're not sure, say no. You can add it later." Second: "Do you want any of these extras: product photos, a label maker, moving models, or nature scenes? They're small and add a few minutes to the install. You can add them later." Wait for my answers. Add --with-blender, --with-photos, --with-labels, --with-animation and --with-nature to the install command in step 5 for the ones I want.
-    3. Create a new public box named "plinth" with tier "xs" (1 CPU, 2 GB). If I already have a box with that name, ask me for another name. Tell me the hourly price it reports.
-    4. Create a preview link for port 8090 with the label "mcp". Keep the URL it returns. It won't answer until the install is done.
+    2. Ask me three questions before you start. First: "Do you want to export Blender files (.blend) or FBX? That needs Blender, which adds about 1 GB. Everything else, including GLB, STEP, STL, 3MF and previews, works without it. If you're not sure, say no. You can add it later." Second: "Do you want any of these extras: product photos, a label maker, moving models, or nature scenes? They're small and add a few minutes to the install. You can add them later." Third: "Do you also want a secret connector address? It adds a random part, so nobody else can find the sign-in page. It hasn't been tried in every AI app yet, and you can switch it off later. If you're not sure, say no." Wait for my answers. Add --with-blender, --with-photos, --with-labels, --with-animation, --with-nature and --secret-address to the install command in step 5 for the ones I want.
+    3. Create a new public box with tier "xs" (1 CPU, 2 GB). Its name is part of the public address, so make it random: 10 lowercase letters and digits, starting with a letter, with no words such as plinth, sculta or mcp. Tell me the name, so I can find the box later, and the hourly price it reports.
+    4. Create a preview link for port 8090 with another random label of the same kind. Keep the URL it returns. It won't answer until the install is done.
     5. Start this as a background command, with the URL from step 4 in place of PREVIEW_URL:
        apt-get update && apt-get install -y git && git clone https://github.com/idhamsy/plinth /opt/plinth-src && cd /opt/plinth-src && ./install.sh --url PREVIEW_URL
     6. Follow its output until it ends. It compiles Sculta, so expect 10 minutes or more with quiet stretches. Don't start it twice. If it fails, show me the error and stop.
-    7. Check that PREVIEW_URL/health answers {"ok":true}, that PREVIEW_URL/mcp answers 401 without a token, and that the services plinth-mcp and plinth-gateway are active.
+    7. Check that PREVIEW_URL/health answers {"ok":true}, that PREVIEW_URL/mcp answers 401 without a token (404 if I asked for a secret address), and that the services plinth-mcp and plinth-gateway are active.
     8. Don't print or read the token in this chat. Tell me to open the box's terminal in the Zipbox dashboard and run: cat /etc/plinth/token
-    9. Finish with the connector URL (PREVIEW_URL/mcp) and point me to the "Connect Your AI App" section of https://github.com/idhamsy/plinth, which has the steps for Claude, ChatGPT and other apps.
+    9. Finish with the connector URL (PREVIEW_URL/mcp). If I asked for a secret address, don't read or print /etc/plinth/address. Tell me to get the URL in the box's terminal with: echo "PREVIEW_URL/mcp/$(cat /etc/plinth/address)" (with the real URL filled in). Then point me to the "Connect Your AI App" section of https://github.com/idhamsy/plinth, which has the steps for Claude, ChatGPT and other apps.
     ```
 
 4.  **Get your token** from the box's terminal in the Zipbox dashboard, then [connect your AI app](#-connect-your-ai-app).
@@ -173,13 +173,13 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
 **To update later**, paste this:
 
 ```text
-On my Zipbox box "plinth", run `old=$(cat /opt/plinth/current/VERSION); plinth-update; echo "was $old, now $(cat /opt/plinth/current/VERSION)"` as a background command and follow it until it ends. It can take 10 minutes or more, and it clears open Sculta scenes. Then tell me the old and new Sculta versions. If it fails, show me the error and check that plinth-mcp is still active.
+On my Zipbox box that runs Plinth (if you can't tell which one, ask me), run `old=$(cat /opt/plinth/current/VERSION); plinth-update; echo "was $old, now $(cat /opt/plinth/current/VERSION)"` as a background command and follow it until it ends. It can take 10 minutes or more, and it clears open Sculta scenes. Then tell me the old and new Sculta versions. If it fails, show me the error and check that plinth-mcp is still active.
 ```
 
 **To add the extras later**, paste this. It also updates Plinth itself, and keeps your address, token, files and projects:
 
 ```text
-On my Zipbox box "plinth", update Plinth and add product photos, labels, moving models and nature scenes. Run this as a background command and follow it until it ends: cd /opt/plinth-src && git pull && ./install.sh --with-photos --with-labels --with-animation --with-nature. It can take a few minutes, or 10 or more if Sculta also has a new version, and it clears open Sculta scenes. Don't print the token. If it fails, show me the error and stop. Then check that plinth-mcp and plinth-gateway are active, and remind me to reconnect the connector and start a new chat so the new tools show up.
+On my Zipbox box that runs Plinth (if you can't tell which one, ask me), update Plinth and add product photos, labels, moving models and nature scenes. Run this as a background command and follow it until it ends: cd /opt/plinth-src && git pull && ./install.sh --with-photos --with-labels --with-animation --with-nature. It can take a few minutes, or 10 or more if Sculta also has a new version, and it clears open Sculta scenes. Don't print the token. If it fails, show me the error and stop. Then check that plinth-mcp and plinth-gateway are active, and remind me to reconnect the connector and start a new chat so the new tools show up.
 ```
 
 ### 📦 Install It Yourself
@@ -227,7 +227,7 @@ On my Zipbox box "plinth", update Plinth and add product photos, labels, moving 
 
 4.  **Forward HTTPS** to port 8090 on the VM itself:
 
-    -   **On [Zipbox](https://zipbox.ai)**: create a preview of port 8090 with the label `mcp`. For a box called `my-box`, the address to pass to `--url` is `https://mcp--my-box.zbox.sh`.
+    -   **On [Zipbox](https://zipbox.ai)**: create a preview of port 8090. For a box called `my-box` and the label `k7q2x9`, the address to pass to `--url` is `https://k7q2x9--my-box.zbox.sh`. Random names are harder to find than `mcp` or `plinth`.
     -   **On any other VM**: point a domain at it and use a proxy such as [Caddy](https://caddyserver.com), which gets the certificate for you. This is the whole Caddyfile:
 
         ```
@@ -484,11 +484,13 @@ Pages you can see without a token don't name Plinth or Sculta. To go further, ad
 sudo ./install.sh --secret-address
 ```
 
-The installer prints the new address, which looks like `https://sculta.example.com/mcp/3f9c1a7e5b2d4c8a9e0f1b2c`. **Add it to your AI apps again**, because the old one stops working. To see it later:
+The new address looks like `https://sculta.example.com/mcp/3f9c1a7e5b2d4c8a9e0f1b2c`. The installer doesn't print the secret part, so it stays out of logs and AI chats. Show it with:
 
 ```bash
 sudo cat /etc/plinth/address
 ```
+
+**Add the new address to your AI apps**, because the old one stops working.
 
 -   **Without that part there is nothing to find**: no sign-in page, no sign-in details, just "not found".
 -   **Download, 3D and photo links keep working** and don't contain the secret part.

@@ -107,6 +107,6 @@ cat <<D
 
 Ready.
   Forward HTTPS for $URL to 127.0.0.1:$PORT
-  Connector URL:  $URL/mcp$([ ! -s $ETC/address ] || printf '/%s' "$(cat $ETC/address)")
+  Connector URL:  $(if [ -s $ETC/address ]; then printf 'secret. Show it with: echo "%s/mcp/$(cat %s/address)"' "$URL" "$ETC"; else echo "$URL/mcp"; fi)
   Show the token: ${SUDO_USER:+sudo }cat $ETC/token
 D
