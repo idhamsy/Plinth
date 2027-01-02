@@ -158,7 +158,7 @@ export function createProjects({ work, confine, newModeler, inTurn }) {
     else { path = confine(name); if (relative(work, path).split(sep).some(part => part.startsWith("."))) throw Error("only files from list_files can be trashed"); }
     const rel = relative(work, path), is = p => lstatSync(p, { throwIfNoEntry: false })?.isFile();
     if (restore) {
-      let stamps = []; try { stamps = readdirSync(TRASH).sort().reverse(); } catch {}
+      let stamps = []; try { stamps = readdirSync(TRASH).sort().reverse(); } catch { /* nothing has been trashed yet */ }
       const from = stamps.map(s => join(TRASH, s, rel)).find(f => is(f) && (type === "file" || plain(JSON.parse(readFileSync(f, "utf8")).name) === plain(name)));
       if (!from) throw Error(`'${name}' isn't in the trash`);
       if (lstatSync(path, { throwIfNoEntry: false })) throw Error(`there is already a ${type} called '${name}'`);
@@ -166,7 +166,7 @@ export function createProjects({ work, confine, newModeler, inTurn }) {
       return `Restored the ${type} '${name}'.`;
     }
     if (!is(path)) throw Error(type === "project" ? `there is no project called '${name}'` : `no such file '${name}'`);
-    if (type === "project") { let p = null; try { p = read(need(name)); } catch {} check(p, name); } // a damaged one can still be trashed
+    if (type === "project") { let p = null; try { p = read(need(name)); } catch { /* a damaged one can still be trashed */ } check(p, name); }
     const users = type === "file" ? readAll().filter(p => p.versions?.some(v => v.uses?.some(u => u === rel || basename(u) === rel))).map(p => p.name) : [];
     const to = join(TRASH, String(Date.now()).padStart(15, "0"), rel);
     mkdirSync(dirname(to), { recursive: true }); renameSync(path, to);

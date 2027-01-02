@@ -204,7 +204,7 @@ export function createStudio({ work, confine, link, newModeler, openFile, inTurn
   async function photo(a, scene) {
     if (a.check !== undefined) {
       const rel = relative(work, confine(String(a.check)));
-      let note = null; try { note = readFileSync(join(work, noteFor(rel)), "utf8"); } catch {}
+      let note = null; try { note = readFileSync(join(work, noteFor(rel)), "utf8"); } catch { /* no note: the photo is finished or never existed */ }
       if (note === "working") return [{ type: "text", text: "Still working on it. Check again in a minute." }];
       if (note) throw Error(note.slice(0, 400));
       if (/^[^.]/.test(rel) && statSync(join(work, rel), { throwIfNoEntry: false })?.isFile()) return [{ type: "text", text: `Ready: ${link(rel, DAY)}` }];
@@ -266,7 +266,7 @@ render(engine="pt", res=@res, spp=@spp, bounces=10, tone="agx_punchy", denoise="
         if (e.code !== "EEXIST") throw e;
         const next = `${freeName(rel, other, [".png"])}.png`; place(output, next); taken.delete(next); writeFileSync(note, `another file called '${rel}' was saved in the meantime, so this photo is '${next}'. Get it with file_link`);
       }
-    }).catch(e => { log(`photo: ${e.message}`); drop(`${id}.png`); try { writeFileSync(note, e.message); } catch {} }).finally(() => { taken.delete(rel); leave(); });
+    }).catch(e => { log(`photo: ${e.message}`); drop(`${id}.png`); try { writeFileSync(note, e.message); } catch { /* best effort: the error is already logged */ } }).finally(() => { taken.delete(rel); leave(); });
     return [{ type: "text", text: `${link(rel, DAY)}\n\nThe full photo is being made in the background, usually in 1 to 10 minutes. Give the user this link now: it shows the photo when it's done and works for 24 hours. The file is saved as '${rel}'. To see if it's ready, call render_photo with check="${rel}".${about}` }];
     }
   }

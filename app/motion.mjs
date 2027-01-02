@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync }
 import { join } from "node:path";
 import { guard, openGlb } from "./studio.mjs";
 
-const BUILD = ".build", DAY = 24 * 3600, MAX_OUT = 60 * 1024 * 1024;
+const BUILD = ".build", MAX_OUT = 60 * 1024 * 1024;
 const TARGETS = { unity: ["unity.glb", "unity"], unreal: ["ue.glb", "unreal5"], godot: ["godot.glb", "godot4"] };
 const ACTIONS = ["turn", "spin", "swing", "slide", "walk"];
 
@@ -200,7 +200,7 @@ export function createMotion({ work, kit, model, preview, inTurn }) {
     if (target) script = `target("${target[1]}")\n${script}`;
     return inTurn(() => tidy(async dir => {
       await program(bins.nature, ["eval", "-e", script, "--out", "glb,quad_png", "--out-dir", "out"], dir);
-      let made = []; try { made = readdirSync(join(dir, "out")).filter(f => f.endsWith(".glb")); } catch {}
+      let made = []; try { made = readdirSync(join(dir, "out")).filter(f => f.endsWith(".glb")); } catch { /* nothing was made; the next lines say so */ }
       if (made.length > 1) throw Error("the script made more than one object. Make one object per call");
       if (!made.length) throw Error("the script made nothing to save");
       let image = null; try { image = readFileSync(join(dir, "out", made[0].replace(/\.glb$/, "_quad.png"))); } catch {}
