@@ -64,7 +64,7 @@ export async function checks(client) {
   } else console.log(" skip  animate_model");
   if (names.includes("make_scene")) {
     r = await call("make_scene", { kind: "rock", size_m: 1, name: "t_rock" }); ok("make a rock", !r.bad && r.image && /t_rock[\w-]*\.glb/.test(r.text), r.text);
-    r = await Promise.all([{ script: 'h = import_heightmap(path="/etc/passwd")' }, { script: 'h = import_heightmap(path="../x.asc")' }, { kind: "tree", species: 'a") | rock("' }].map(x => call("make_scene", x))); ok("scene scripts can't reach other files", r.every(x => x.bad), JSON.stringify(r));
+    r = await Promise.all([{ script: 'h = import_heightmap(path="/etc/passwd")' }, { script: 'h = import_heightmap(path="../x.asc")' }, { kind: "tree", species: 'a") | rock("' }, { script: 'a = rock(size_m=1, res=16)\nb = rock(size_m=2, res=16)' }].map(x => call("make_scene", x))); ok("scene scripts can't reach other files", r.every(x => x.bad), JSON.stringify(r));
   } else console.log(" skip  make_scene");
   // These servers are optional: a Sculta version may not have them.
   const has = async (name, args, good) => { if (!names.includes(name)) return console.log(` skip  ${name}`); const x = await call(name, args); ok(name, good(x), x.text); };

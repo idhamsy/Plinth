@@ -47,7 +47,7 @@ const SCENE = {
     seed: { type: "integer", description: "Change it for a different one. Default 1" },
     target: { type: "string", enum: Object.keys(TARGETS), description: "Game engine it's for" },
     name: { type: "string", description: "File name, e.g. autumn-maple" },
-    script: { type: "string", description: "Advanced: a Rootcause script instead of the options" } } },
+    script: { type: "string", description: "Advanced: a Rootcause script instead of the options. It can make one object" } } },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
 };
 
@@ -57,6 +57,7 @@ const within = (v, low, high, other, what) => { if (v === undefined) return othe
 // Adds the movement to a cleaned GLB. Everything else in the file stays as it was.
 export function move(bytes, { action, part, hinge, angle, axis, distance, seconds }) {
   const jl = bytes.readUInt32LE(12), json = JSON.parse(bytes.subarray(20, 20 + jl)), bin = bytes.length > 20 + jl ? bytes.subarray(28 + jl) : Buffer.alloc(0);
+  if ((json.buffers?.length ?? 0) > 1 || json.buffers?.[0]?.uri !== undefined) throw Error("this file keeps its shape data in a form that can't be animated. Export it as a standard GLB");
   const nodes = json.nodes ??= [], scene = json.scenes?.[json.scene ?? 0]; if (!scene?.nodes?.length) throw Error("there is nothing to move in this model");
   if (nodes.some(n => n.skin !== undefined) || json.animations?.length) throw Error("this file already has movement of its own. Use a still model");
   // Where each node really is, after its own and its parents' positions. Matrices are column by column, as in glTF.
@@ -119,7 +120,7 @@ export function move(bytes, { action, part, hinge, angle, axis, distance, second
   for (const i of targets ? ids : []) { const n = nodes[i], m = world.get(i); if (!m) throw Error("that part isn't in the model"); delete n.translation; delete n.rotation; delete n.scale; n.matrix = m; }
   const back = nodes.push({ translation: pivot.map(v => -v), children: ids }) - 1;
   const mover = nodes.push({ name: "moving", translation: pivot, children: [back] }) - 1;
-  if (targets) { for (const n of nodes) if (n !== nodes[back] && n.children) n.children = n.children.filter(c => !ids.includes(c)); }
+  if (targets) { for (const n of nodes) if (n !== nodes[back] && n.children) { n.children = n.children.filter(c => !ids.includes(c)); if (!n.children.length) delete n.children; } }
   scene.nodes = targets ? [...scene.nodes.filter(c => !ids.includes(c)), mover] : [mover];
   json.animations = [{ name: action, samplers: [{ input, output, interpolation: "LINEAR" }], channels: [{ sampler: 0, target: { node: mover, path: turning ? "rotation" : "translation" } }] }];
   const body = Buffer.concat(data); json.buffers = [{ byteLength: body.length }];
@@ -199,7 +200,8 @@ export function createMotion({ work, kit, model, preview, inTurn }) {
     if (target) script = `target("${target[1]}")\n${script}`;
     return inTurn(() => tidy(async dir => {
       await program(bins.nature, ["eval", "-e", script, "--out", "glb,quad_png", "--out-dir", "out"], dir);
-      let made = []; try { made = readdirSync(join(dir, "out")).filter(f => f.endsWith(".glb")).sort().slice(0, 1); } catch {}
+      let made = []; try { made = readdirSync(join(dir, "out")).filter(f => f.endsWith(".glb")); } catch {}
+      if (made.length > 1) throw Error("the script made more than one object. Make one object per call");
       if (!made.length) throw Error("the script made nothing to save");
       let image = null; try { image = readFileSync(join(dir, "out", made[0].replace(/\.glb$/, "_quad.png"))); } catch {}
       return deliver([[".glb", read(join(dir, "out", made[0]), "it could not be made")]], { name: a.name, other: what.replaceAll(" ", "-"), title: what[0].toUpperCase() + what.slice(1), image, still: true });
