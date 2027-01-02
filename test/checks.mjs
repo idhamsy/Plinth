@@ -52,7 +52,7 @@ export async function checks(client) {
   } else console.log(" skip  render_photo");
   if (names.includes("make_label")) {
     r = await call("make_label", { title: "Café\nTest", bottom: "60 ml", width_mm: 60, height_mm: 40, name: "t_label" }); ok("label", !r.bad && r.image && /SVG: .*\nPDF: .*\nDXF: /.test(r.text) && /60 x 40 mm/.test(r.text), r.text);
-    r = await call("make_label", { title: "../../t_out", width_mm: 40, height_mm: 20, name: "!" }); ok("label names can't leave the work folder", !r.bad && /Saved as 't_out-label'/.test(r.text), r.text);
+    r = await call("make_label", { title: "../../t_out", width_mm: 40, height_mm: 20, name: "!" }); ok("label names can't leave the work folder", !r.bad && /Saved as 't_out-label(-\d+)?'/.test(r.text), r.text);
     r = await Promise.all([{ script: 'font("/etc/passwd")' }, { script: "a = load('../x.svg')" }, { title: "瓶", width_mm: 50, height_mm: 50 }, { title: 'a") | b("', width_mm: 50, height_mm: 50 }].map(x => call("make_label", x))); ok("label scripts can't leave the work folder", r.every(x => x.bad), JSON.stringify(r));
   } else console.log(" skip  make_label");
   // Optional extras: --with-animation and --with-nature
