@@ -166,7 +166,19 @@ The easiest way to get started. Your AI creates the VM, installs Plinth and sets
     9. Finish with the connector URL (PREVIEW_URL/mcp). If I asked for a secret address, don't read or print /etc/plinth/address. Tell me to get the URL in the box's terminal with: echo "PREVIEW_URL/mcp/$(cat /etc/plinth/address)" (with the real URL filled in). Then point me to the "Connect Your AI App" section of https://github.com/idhamsy/plinth, which has the steps for Claude, ChatGPT and other apps.
     ```
 
-4.  **Get your token** from the box's terminal in the Zipbox dashboard, then [connect your AI app](#-connect-your-ai-app).
+4.  **Get your token** in the box's terminal in the Zipbox dashboard:
+
+    ```bash
+    cat /etc/plinth/token
+    ```
+
+    **If you asked for a secret address**, get it there too, using the address your AI showed you in front:
+
+    ```bash
+    echo "https://YOUR-BOX-ADDRESS/mcp/$(cat /etc/plinth/address)"
+    ```
+
+    Then [connect your AI app](#-connect-your-ai-app). Don't paste the token or the secret address into a chat.
 
 > **Note**: A running box costs money until you pause or delete it, and pausing takes the connector offline. Want weekly updates? Add `--auto-update` to the install command in the prompt.
 
@@ -225,6 +237,8 @@ On my Zipbox box that runs Plinth (if you can't tell which one, ask me), update 
     sudo ./install.sh --url https://sculta.example.com --with-photos --with-labels --with-animation --with-nature --with-blender
     ```
 
+    **Want a secret address?** Add `--secret-address` to your command. It adds a random part to the connector address, so nobody else can find the sign-in page. Works with Claude and ChatGPT. [More](#-hide-your-server)
+
 4.  **Forward HTTPS** to port 8090 on the VM itself:
 
     -   **On [Zipbox](https://zipbox.ai)**: create a preview of port 8090. For a box called `my-box` and the label `k7q2x9`, the address to pass to `--url` is `https://k7q2x9--my-box.zbox.sh`. Random names are harder to find than `mcp` or `plinth`.
@@ -236,7 +250,14 @@ On my Zipbox box that runs Plinth (if you can't tell which one, ask me), update 
         }
         ```
 
-5.  **Show your token**, and treat it like a password:
+5.  **Get your connector address.** Normally it's your address with `/mcp` at the end. If you used `--secret-address`, it has a random ending too. Show the whole address with this, using your own domain:
+
+    ```bash
+    echo "https://sculta.example.com/mcp/$(cat /etc/plinth/address)"        # on Zipbox, or as root
+    echo "https://sculta.example.com/mcp/$(sudo cat /etc/plinth/address)"   # on other VMs
+    ```
+
+6.  **Show your token**, and treat it like a password:
 
     ```bash
     cat /etc/plinth/token        # on Zipbox, or as root
@@ -245,7 +266,10 @@ On my Zipbox box that runs Plinth (if you can't tell which one, ask me), update 
 
 ### 🤖 Connect Your AI App
 
-Every app needs the same two things: your address with `/mcp` at the end, such as `https://sculta.example.com/mcp`, and your token.
+Every app needs the same two things: your connector address and your token.
+
+-   **Address**: yours with `/mcp` at the end, such as `https://sculta.example.com/mcp`. With a [secret address](#-hide-your-server), use the whole longer one, such as `https://sculta.example.com/mcp/3f9c1a7e5b2d4c8a9e0f1b2c`, wherever this page says `/mcp`.
+-   **Token**: run `cat /etc/plinth/token` on your server (`sudo` in front if you aren't root). On Zipbox, use the box's terminal in the dashboard.
 
 #### Claude (Web, Desktop, iPhone and Android)
 
