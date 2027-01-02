@@ -267,19 +267,27 @@ On my Zipbox box that runs Plinth (if you can't tell which one, ask me), update 
         }
         ```
 
-5.  **Get your connector address.** Normally it's your address with `/mcp` at the end. If you used `--secret-address`, it has a random ending too. Show the whole address with this, using your own domain:
+5.  **Get your connector address.**
+
+    **Without a secret address** (the normal install), it's your address with `/mcp` at the end. There's nothing to run:
+
+    ```text
+    https://sculta.example.com/mcp
+    ```
+
+    **With `--secret-address`**, run this on your server, with your own domain. Copy the whole line it prints:
 
     ```bash
-    echo "https://sculta.example.com/mcp/$(cat /etc/plinth/address)"        # on Zipbox, or as root
-    echo "https://sculta.example.com/mcp/$(sudo cat /etc/plinth/address)"   # on other VMs
+    echo "https://sculta.example.com/mcp/$(cat /etc/plinth/address)"
     ```
 
 6.  **Show your token**, and treat it like a password:
 
     ```bash
-    cat /etc/plinth/token        # on Zipbox, or as root
-    sudo cat /etc/plinth/token   # on other VMs
+    cat /etc/plinth/token
     ```
+
+    Not on Zipbox and not logged in as `root`? Put `sudo` in front of `cat` in these commands.
 
 ### 🤖 Connect Your AI App
 
